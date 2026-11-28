@@ -1,5 +1,10 @@
 # Changelog
 
+## 6.6.4
+
+- **Fixed: CI failed on files left over from before 5.11.** 5.11 moved the engine from `src/` into `src/core/`, `src/platform/` and `src/features/`, but `scripts/removed.txt` - the list `npm run tidy` works from - named only one of the 48 files moved. A clone that took the new version by copying it over kept the old `src/*.js`; `npm run tidy -- --check` did not name them, and the names check and the wording test then read the old code. The list now names every file any earlier version had and this one does not.
+- **A left-over file is said as that**: `npm run check` fails on a module straight under `src/` - *left over from before 5.11 … run npm run tidy and commit the result* - and the names check and the wording test leave files on the removed list to the tidy check instead of reporting their old code.
+
 ## 6.6.3
 
 Everything said as it is now.

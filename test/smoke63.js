@@ -45,7 +45,9 @@ module.exports = (ok, section) => {
   ok('6.3.1 - no words for what is gone: nothing that ships speaks of read-backs, Deploy Check, branch conflicts, the old tabs, removed commands or a deployment followed here', () => {
     const root = path.join(__dirname, '..');
     const walk = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(d + '/' + e.name) : /\.(js|md|json)$/.test(e.name) ? [d + '/' + e.name] : []);
-    const files = fs.readdirSync(root).filter(f => /\.(js|md|json)$/.test(f) && !/^CHANGELOG\.md$|^package-lock/.test(f)).concat(walk('src'), walk('docs'), ['media/page.js', 'media/page-compare.js', 'media/merge.js', 'media/side.js']);
+    // files left over from earlier versions (scripts/removed.txt) are not what ships - npm run tidy removes them
+    const gone = new Set(require('../scripts/ship').removed(root));
+    const files = fs.readdirSync(root).filter(f => /\.(js|md|json)$/.test(f) && !/^CHANGELOG\.md$|^package-lock/.test(f)).concat(walk('src'), walk('docs'), ['media/page.js', 'media/page-compare.js', 'media/merge.js', 'media/side.js']).filter(f => !gone.has(f));
     const GONE = [/read back (and identical|byte for byte)|then read back|uploaded and read back|each read back/i, /Deploy Check/, /Branch conflicts|for branch conflicts/, /Manual tab|the Compare tab|The Merge tab|Promotions tab|The \*\*(Compare|Branches|Merge)\*\* tab|\*\*Manual\*\* tab|\*\*Promotions\*\* tab/,
       /cmr\.(validate\.run|policy|checkDuplicates|showOrder|writeWorkspaceSettings|package\.openFile|merge\.codeIn|merge\.customEditor)\b/, /follow it here|follow the deployment|Deployment tab|story journey|guardrail|copado-policy/i,
       /status pill|one file at a time by default|View \u203a Layout|What you are choosing between|Resolve in editor|Review in editor/];

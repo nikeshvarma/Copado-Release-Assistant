@@ -132,7 +132,7 @@ The **Copado** side bar has the open promotion in a few lines - its progress, *R
 
 1. Download the `.vsix` from the [latest release](https://github.com/nikeshvarma/Copado-Release-Assistant/releases/latest) and install it:
    ```bash
-   code --install-extension copado-release-assistant-6.6.3.vsix
+   code --install-extension copado-release-assistant-6.6.4.vsix
    ```
 2. Open your Salesforce project folder.
 3. Run **Copado: Open Release Assistant**. The first time, it opens on **Set up**: five steps, each in words, with the command to copy and a live check — the Salesforce CLI, the Copado org, each environment's login, the repository, and (optional) a company proxy. **⋯ › Set up…** or **Copado: Set Up Release Assistant** opens it again at any time.
