@@ -2,7 +2,7 @@
   "name": "copado-release-assistant",
   "displayName": "Copado Release Assistant",
   "description": "Copado release work for Salesforce metadata and code: resolve promotion conflicts - metadata element by element, Apex and Lightning web components by member - validate exactly what each stage deploys from the branch, follow a story through the pipeline, follow Copado deployments - plus package.xml from commit JSON, three-way merges and deploy-breaking checks.",
-  "version": "5.1.3",
+  "version": "6.6.3",
   "publisher": "nikeshvarma",
   "license": "MIT",
   "repository": {
@@ -54,11 +54,6 @@
         "icon": "$(home)"
       },
       {
-        "command": "cmr.checkDuplicates",
-        "title": "Find Duplicate Entries",
-        "category": "Copado"
-      },
-      {
         "command": "cmr.removeDuplicates",
         "title": "Remove Duplicate Entries",
         "category": "Copado"
@@ -69,89 +64,16 @@
         "category": "Copado"
       },
       {
-        "command": "cmr.showOrder",
-        "title": "Show Section Order for This Type",
-        "category": "Copado"
-      },
-      {
-        "command": "cmr.writeWorkspaceSettings",
-        "title": "Write Recommended Settings to Workspace",
-        "category": "Copado"
-      },
-      {
         "command": "cmr.package.fromCommit",
         "title": "Generate package.xml from Copado Commit JSON",
         "category": "Copado",
         "icon": "$(package)"
       },
       {
-        "command": "cmr.package.openFile",
-        "title": "Open Package File",
-        "category": "Copado"
-      },
-      {
-        "command": "cmr.git.check",
-        "title": "Check Branch Conflicts",
-        "category": "Copado",
-        "icon": "$(git-compare)"
-      },
-      {
-        "command": "cmr.git.resolveFile",
-        "title": "Merge This File Three-Way",
-        "category": "Copado",
-        "icon": "$(git-merge)"
-      },
-      {
-        "command": "cmr.git.compareFile",
-        "title": "Compare Branch Versions",
-        "category": "Copado",
-        "icon": "$(diff)"
-      },
-      {
-        "command": "cmr.validate.run",
-        "title": "Validate Deployment Against an Org",
-        "category": "Copado",
-        "icon": "$(play)"
-      },
-      {
-        "command": "cmr.validate.rerun",
-        "title": "Re-validate",
-        "category": "Copado",
-        "icon": "$(refresh)"
-      },
-      {
-        "command": "cmr.validate.applyFix",
-        "title": "Apply Fix",
-        "category": "Copado",
-        "icon": "$(wrench)"
-      },
-      {
-        "command": "cmr.validate.openFailure",
-        "title": "Open Failing File",
-        "category": "Copado"
-      },
-      {
-        "command": "cmr.validate.copyErrors",
-        "title": "Copy Validation Report as Markdown",
-        "category": "Copado",
-        "icon": "$(markdown)"
-      },
-      {
-        "command": "cmr.validate.clear",
-        "title": "Clear Validation Results",
-        "category": "Copado",
-        "icon": "$(clear-all)"
-      },
-      {
         "command": "cmr.openSettings",
         "title": "Open Settings",
         "category": "Copado",
         "icon": "$(gear)"
-      },
-      {
-        "command": "cmr.policy.create",
-        "title": "Create Team Policy File (copado-policy.json)",
-        "category": "Copado"
       },
       {
         "command": "cmr.promotion.open",
@@ -168,7 +90,8 @@
       {
         "command": "cmr.repo.forget",
         "title": "Remove Repository Token",
-        "category": "Copado"
+        "category": "Copado",
+        "icon": "$(trash)"
       },
       {
         "command": "cmr.manual.mergeWith",
@@ -178,7 +101,55 @@
       {
         "command": "cmr.storage.clean",
         "title": "Clean Working Files",
-        "category": "Copado Release Assistant"
+        "category": "Copado Release Assistant",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "cmr.setup.open",
+        "title": "Set Up Release Assistant",
+        "category": "Copado"
+      },
+      {
+        "command": "cmr.file.open",
+        "title": "Open File",
+        "category": "Copado",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "cmr.file.resolve",
+        "title": "Resolve in Editor",
+        "category": "Copado",
+        "icon": "$(git-merge)"
+      },
+      {
+        "command": "cmr.file.useFeature",
+        "title": "Use Feature File",
+        "category": "Copado",
+        "icon": "$(arrow-circle-right)"
+      },
+      {
+        "command": "cmr.file.keepTarget",
+        "title": "Keep Target File",
+        "category": "Copado",
+        "icon": "$(arrow-circle-left)"
+      },
+      {
+        "command": "cmr.file.compare",
+        "title": "Compare Sides",
+        "category": "Copado",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "cmr.recent.open",
+        "title": "Open Promotion",
+        "category": "Copado",
+        "icon": "$(git-pull-request)"
+      },
+      {
+        "command": "cmr.promotion.refresh",
+        "title": "Refresh from Copado",
+        "category": "Copado",
+        "icon": "$(refresh)"
       }
     ],
     "menus": {
@@ -208,10 +179,6 @@
       ],
       "commandPalette": [
         {
-          "command": "cmr.checkDuplicates",
-          "when": "false"
-        },
-        {
           "command": "cmr.removeDuplicates",
           "when": "false"
         },
@@ -220,411 +187,179 @@
           "when": "false"
         },
         {
-          "command": "cmr.showOrder",
-          "when": "false"
-        },
-        {
           "command": "cmr.package.fromCommit",
-          "when": "false"
-        },
-        {
-          "command": "cmr.package.openFile",
-          "when": "false"
-        },
-        {
-          "command": "cmr.git.resolveFile",
-          "when": "false"
-        },
-        {
-          "command": "cmr.git.compareFile",
-          "when": "false"
-        },
-        {
-          "command": "cmr.validate.run",
-          "when": "false"
-        },
-        {
-          "command": "cmr.validate.rerun",
-          "when": "false"
-        },
-        {
-          "command": "cmr.validate.applyFix",
-          "when": "false"
-        },
-        {
-          "command": "cmr.validate.openFailure",
-          "when": "false"
-        },
-        {
-          "command": "cmr.validate.copyErrors",
-          "when": "false"
-        },
-        {
-          "command": "cmr.validate.clear",
           "when": "false"
         },
         {
           "command": "cmr.manual.mergeWith",
           "when": "false"
-        }
-      ],
-      "view/title": [
-        {
-          "command": "cmr.git.check",
-          "when": "view == cmrBranchView",
-          "group": "navigation@1"
         },
         {
-          "command": "cmr.openSettings",
-          "when": "view == cmrBranchView",
-          "group": "navigation@9"
+          "command": "cmr.file.open",
+          "when": "false"
         },
         {
-          "command": "cmr.package.fromCommit",
-          "when": "view == cmrDeployView",
-          "group": "navigation@1"
+          "command": "cmr.file.resolve",
+          "when": "false"
         },
         {
-          "command": "cmr.validate.run",
-          "when": "view == cmrDeployView",
-          "group": "navigation@2"
+          "command": "cmr.file.useFeature",
+          "when": "false"
         },
         {
-          "command": "cmr.validate.rerun",
-          "when": "view == cmrDeployView && cmr.hasValidation",
-          "group": "navigation@3"
+          "command": "cmr.file.keepTarget",
+          "when": "false"
         },
         {
-          "command": "cmr.validate.copyErrors",
-          "when": "view == cmrDeployView && cmr.hasValidation",
-          "group": "navigation@4"
+          "command": "cmr.file.compare",
+          "when": "false"
         },
         {
-          "command": "cmr.openSettings",
-          "when": "view == cmrDeployView",
-          "group": "navigation@9"
+          "command": "cmr.recent.open",
+          "when": "false"
         },
         {
-          "command": "cmr.validate.clear",
-          "when": "view == cmrDeployView && cmr.hasValidation",
-          "group": "1_more@1"
+          "command": "cmr.promotion.refresh",
+          "when": "false"
         },
         {
-          "command": "cmr.page.open",
-          "when": "view == cmrBranchView",
-          "group": "navigation@0"
+          "command": "cmr.repo.forget",
+          "when": "false"
         },
         {
-          "command": "cmr.page.open",
-          "when": "view == cmrDeployView",
-          "group": "navigation@0"
+          "command": "cmr.storage.clean",
+          "when": "false"
         }
       ],
       "view/item/context": [
         {
-          "command": "cmr.git.resolveFile",
-          "when": "view == cmrBranchView && viewItem == cmrBranchMeta",
+          "command": "cmr.file.resolve",
+          "when": "view == cmrFiles && viewItem =~ /^cmrFile\\.(todo|ready)/",
           "group": "inline@1"
         },
         {
-          "command": "cmr.git.compareFile",
-          "when": "view == cmrBranchView && viewItem =~ /cmrBranch(Meta|Other)/",
+          "command": "cmr.file.useFeature",
+          "when": "view == cmrFiles && viewItem =~ /^cmrFile\\.(todo|ready)$/",
           "group": "inline@2"
         },
         {
-          "command": "cmr.validate.applyFix",
-          "when": "view == cmrDeployView && viewItem == cmrFix",
+          "command": "cmr.file.keepTarget",
+          "when": "view == cmrFiles && viewItem =~ /^cmrFile\\.(todo|ready)/",
+          "group": "inline@3"
+        },
+        {
+          "command": "cmr.file.compare",
+          "when": "view == cmrFiles && viewItem =~ /^cmrFile\\./",
+          "group": "navigation@1"
+        },
+        {
+          "command": "cmr.repo.forget",
+          "when": "view == cmrConnections && viewItem == cmrConn.repo",
           "group": "inline@1"
+        },
+        {
+          "command": "cmr.repo.connect",
+          "when": "view == cmrConnections && viewItem =~ /^cmrConn\\.(no)?repo$/",
+          "group": "inline@2"
+        },
+        {
+          "command": "cmr.storage.clean",
+          "when": "view == cmrConnections && viewItem == cmrConn.storage",
+          "group": "inline@1"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "cmr.promotion.refresh",
+          "when": "view == cmrFiles",
+          "group": "navigation@1"
+        },
+        {
+          "command": "cmr.promotion.open",
+          "when": "view == cmrPromotion",
+          "group": "navigation@1"
         }
       ]
     },
     "keybindings": [],
     "configuration": [
       {
-        "title": "Project folders",
-        "order": 0,
+        "title": "Project",
         "properties": {
           "cmr.project.path": {
             "type": "string",
             "default": "",
-            "order": 0,
             "scope": "resource",
             "markdownDescription": "The Salesforce project to work in - the folder holding `sfdx-project.json`. **Leave empty to find it automatically**: the project of the file you have open, the open folder, or the single project inside it. Set it when the open folder holds several projects. Absolute, or relative to the open folder."
-          },
-          "cmr.package.outputFolder": {
-            "type": "string",
-            "default": "manifest",
-            "order": 2,
-            "description": "Where package.xml, package-retrieve.xml and destructiveChanges.xml are written, relative to the workspace.",
-            "markdownDescription": "Folder in the project for the generated `package.xml` (and `destructiveChanges.xml` when there are deletions). Relative to the project root; an existing `package.xml` there is replaced. Paths outside the project are not allowed."
           },
           "cmr.storage.folder": {
             "type": "string",
             "default": ".copado",
-            "order": 3,
             "markdownDescription": "The extension's own working folder, inside the project: merge views, branch versions and the retrieve-only manifest. It contains a `.gitignore` of `*`, so nothing in it is ever committed and your project's `.gitignore` is left alone. Never use a package directory such as `force-app`."
           },
           "cmr.storage.keepDays": {
             "type": "number",
-            "default": 14,
+            "default": 30,
             "minimum": 0,
-            "markdownDescription": "Working files the extension fetched - branch comparisons, promotion files, manual merges, reports - are removed by themselves once nothing in them has changed for this many days. Never the open merge’s, nor a promotion’s with resolutions not uploaded to Copado yet. `0`: never; **Clean Working Files** empties it all at once."
+            "description": "Working files and promotions fetched to this machine older than this many days are removed by themselves - never a resolution not uploaded yet. 0: never."
           }
         }
       },
       {
         "title": "Merge",
-        "order": 1,
         "properties": {
-          "cmr.merge.applyFormatting": {
-            "type": "boolean",
-            "default": true,
-            "order": 1,
-            "markdownDescription": "Order and sort the merged file using the **Formatting** settings. Turn off to keep the target's own order: new entries are appended, nothing is reordered. Only affects merges - `Format Document` is unchanged."
-          },
-          "cmr.merge.conflictWinner": {
-            "type": "string",
-            "enum": [
-              "incoming",
-              "target"
-            ],
-            "default": "incoming",
-            "order": 2,
-            "enumDescriptions": [
-              "The incoming file's value is used, and you can switch to the target's.",
-              "The target's value is used, and you can switch to the incoming one."
-            ],
-            "description": "Which value a real conflict starts with, before you review it."
-          },
-          "cmr.merge.hideIdentical": {
+          "cmr.promotion.autoResolve": {
             "type": "boolean",
             "default": false,
-            "markdownDescription": "In the merge editor, fold away runs of lines that are the same on both sides, keeping 3 lines around each change. **Hide identical** in its toolbar switches it, and the choice is kept here.",
-            "order": 4
+            "markdownDescription": "Resolve automatically the conflict files that need no decision - the sides agree, or only one side changed - so they are ready to upload without you. **Off** (the default): nothing is resolved without you; a clean merge is offered as a suggestion that you review and accept, and code keeps every conflict block for you to decide."
           },
-          "cmr.merge.removeDuplicates": {
-            "type": "boolean",
-            "default": true,
-            "description": "Remove duplicate entries while merging. Duplicates are the only thing a merge ever removes, and every removal is listed in the output panel.",
-            "order": 3
-          },
-          "cmr.merge.normalizeBeforeDiff": {
-            "type": "boolean",
-            "default": true,
-            "description": "Order and reindent both files before showing the diff, so the comparison shows real differences instead of reordering noise. Strongly recommended for retrieved profiles and permission sets.",
-            "order": 4
-          },
-          "cmr.merge.alwaysKeepTarget": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "default": [],
-            "markdownDescription": "Parts of the file that must always come from the target, never from the incoming file. Use a tag name (`userLicense`), a path (`fields/description`) or a type-qualified path (`Profile/loginIpRanges`). A collection listed here keeps the target's entries and ignores the incoming ones entirely. Useful for environment-specific sections: `[\"loginIpRanges\", \"loginHours\", \"tabVisibilities\"]`.",
-            "scope": "resource",
-            "order": 5
-          },
-          "cmr.dedupe.keep": {
+          "cmr.merge.engine": {
             "type": "string",
+            "default": "copado",
             "enum": [
-              "first",
-              "last"
+              "copado",
+              "branches"
             ],
-            "default": "first",
-            "description": "Which occurrence survives when duplicates are removed.",
-            "order": 7
+            "enumDescriptions": [
+              "Copado's conflict files, shown one choice per element where Copado made one block of many",
+              "Our own merge, from the repository: each story's committed files, three ways - the common ancestor, the destination branch and the story's branch. Copado's conflict still wins: a file it holds in conflict stays yours to decide, our merge offered on it"
+            ],
+            "description": "Where a promotion's conflicts come from."
           },
-          "cmr.merge.codeIn": {
+          "cmr.merge.editor": {
             "type": "string",
+            "default": "unionTypes",
             "enum": [
-              "mergeEditor",
+              "unionTypes",
+              "allFilesCodeInVsCode",
+              "allFiles",
               "vscode"
             ],
-            "default": "mergeEditor",
-            "order": 6,
             "enumDescriptions": [
-              "The merge editor: Copado’s conflict file as git merged it - each conflict shown both ways, Accept target, Accept feature or Accept both; the markers never shown.",
-              "VS Code’s own conflict view, with Accept Current, Incoming or Both."
+              "Merge editor for permission sets, profiles, muting permission sets, labels and translations - everything else in VS Code's own editor",
+              "Merge editor for all metadata - code (Apex, Lightning) in VS Code's own editor",
+              "Merge editor for everything",
+              "VS Code's own editor for everything - permission sets and profiles too, without the entry-by-entry join and without the protection against removing the target's access"
             ],
-            "markdownDescription": "Where a promotion’s **code** conflicts open - Apex, JavaScript, a component’s template, CSS, Visualforce and Aura."
-          },
-          "cmr.merge.codeView": {
-            "type": "string",
-            "enum": [
-              "onePane",
-              "twoPanes",
-              "threePanes"
-            ],
-            "default": "threePanes",
-            "order": 7,
-            "enumDescriptions": [
-              "One panel: your resolution, its conflicts marked.",
-              "Two panel: the promotion branch’s side beside your resolution.",
-              "Three panel - Copado’s: the promotion branch’s side, your resolution, the feature branch’s side."
-            ],
-            "markdownDescription": "How a promotion’s file opens in the merge editor - code and metadata. Switch it in the editor’s **View › Layout** – that changes this setting."
-          }
-        }
-      },
-      {
-        "title": "Formatting",
-        "order": 3,
-        "properties": {
-          "cmr.format.elementOrder": {
-            "type": "string",
-            "enum": [
-              "standard",
-              "alphabetical",
-              "preserve"
-            ],
-            "default": "standard",
-            "description": "standard writes elements in the order Salesforce uses - fullName first, then alphabetical - so a retrieved file is left unchanged. alphabetical is the same without fullName first; preserve keeps the file's own order. Use cmr.format.typeOrder to put chosen elements first.",
-            "order": 1
-          },
-          "cmr.format.sortCollections": {
-            "type": "boolean",
-            "default": true,
-            "description": "Sort entries inside collections where order carries no meaning, such as fieldPermissions. Order-sensitive collections like layout sections and picklist values are never sorted.",
-            "order": 2
-          },
-          "cmr.format.typeOrder": {
-            "type": "object",
-            "default": {},
-            "additionalProperties": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "markdownDescription": "Top-level section order per metadata type, for example `{ \"PermissionSet\": [\"label\", \"description\", \"objectPermissions\"] }`. The tags you list come first, in exactly that order; everything you leave out follows alphabetically. Overrides the built-in order for that type. Run **Copado Merge: Show Section Order for This Type** to get a snippet to edit.",
-            "scope": "resource",
-            "order": 3
-          },
-          "cmr.format.leadingElements": {
-            "type": "object",
-            "default": {},
-            "additionalProperties": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "markdownDescription": "Extra tags to pull to the very top of a file, per metadata type, in the order listed - applied on top of whichever order won. Use `*` for every type. Most of the time `#cmr.format.typeOrder#` is the setting you want; this one is for a quick hoist without restating an order.",
-            "scope": "resource",
-            "order": 4
-          },
-          "cmr.format.indent": {
-            "type": "number",
-            "default": 4,
-            "description": "Spaces per level. The Metadata API uses 4.",
-            "order": 5
-          },
-          "cmr.format.removeDuplicatesOnFormat": {
-            "type": "boolean",
-            "default": false,
-            "description": "Also drop duplicate entries when formatting.",
-            "order": 6
+            "description": "Which files open in the merge editor, and which in VS Code's own editor."
           }
         }
       },
       {
         "title": "Checks",
-        "order": 4,
         "properties": {
-          "cmr.diagnostics.enable": {
-            "type": "boolean",
-            "default": true,
-            "description": "Report duplicate metadata entries as you type.",
-            "order": 1
-          },
-          "cmr.diagnostics.duplicateSeverity": {
-            "type": "string",
-            "enum": [
-              "error",
-              "warning",
-              "information"
-            ],
-            "default": "error",
-            "description": "Severity for duplicates. Entries that share a key but differ in value are always errors, because the deployment will fail.",
-            "order": 2
-          },
-          "cmr.diagnostics.warnRepeatedSingletons": {
-            "type": "boolean",
-            "default": true,
-            "description": "Report scalar elements that appear more than once, such as two <description> tags after a bad merge.",
-            "order": 3
-          },
-          "cmr.diagnostics.reportParseErrors": {
-            "type": "boolean",
-            "default": true,
-            "description": "Report unclosed or mismatched tags.",
-            "order": 4
-          },
-          "cmr.rules.enable": {
-            "type": "boolean",
-            "default": true,
-            "description": "Check for structural problems that would fail a deployment but are not duplicates: a field that is editable but not readable, two default record types on one object, the same field twice on a layout, and similar.",
-            "order": 5
-          },
           "cmr.rules.disabled": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "default": [],
-            "markdownDescription": "Rule ids to switch off, e.g. `[\"permissions.fieldWithoutObject\"]`. The id of each finding is shown in the Problems panel and in the merge panel.",
-            "order": 6
+            "markdownDescription": "Rule ids to switch off, e.g. `[\"permissions.fieldWithoutObject\"]`. The id of each finding is shown in the Problems panel and in the merge panel."
           },
-          "cmr.diagnostics.largeFileKb": {
-            "type": "number",
-            "default": 256,
-            "description": "Files bigger than this (in KB) are only re-checked once typing settles, instead of after every keystroke. Set to 0 to always check immediately.",
-            "order": 7
-          }
-        }
-      },
-      {
-        "title": "Package from Copado commit",
-        "order": 5,
-        "properties": {
-          "cmr.package.apiVersion": {
-            "type": "string",
-            "default": "",
-            "order": 1,
-            "markdownDescription": "API version for generated manifests. Empty uses `sourceApiVersion` from `sfdx-project.json`, then 62.0."
-          },
-          "cmr.package.actionMapping": {
-            "type": "object",
-            "default": {
-              "Add": "deploy",
-              "RetrieveOnly": "retrieve",
-              "Delete": "destructive",
-              "SelectiveCommit": "selective"
-            },
-            "order": 2,
-            "additionalProperties": {
-              "type": "string",
-              "enum": [
-                "deploy",
-                "selective",
-                "retrieve",
-                "destructive",
-                "ignore"
-              ]
-            },
-            "markdownDescription": "How each Copado action becomes part of the package. `deploy` - in package.xml. `selective` - in package.xml, for Copado **selective commits**: validations from a branch deploy the committed version; from the project, its version is deployed as it is. `retrieve` - left out of package.xml (Copado only retrieves these). `destructive` - deleted. `ignore` - left out."
-          },
-          "cmr.package.warnStandardFields": {
+          "cmr.checks.enable": {
             "type": "boolean",
             "default": true,
-            "order": 3,
-            "description": "Warn when standard fields (no __c suffix) are about to be deployed. Most cannot be."
-          },
-          "cmr.package.openAfterGenerate": {
-            "type": "boolean",
-            "default": true,
-            "order": 4,
-            "description": "Open package.xml after generating it."
+            "description": "Check metadata files as you type: duplicate entries, deploy-breaking rules, XML that does not parse."
           }
         }
       },
@@ -634,46 +369,16 @@
           "cmr.copado.org": {
             "type": "string",
             "default": "",
-            "order": 1,
             "scope": "machine-overridable",
             "markdownDescription": "Alias or username of the **Copado org** - the Salesforce org where Copado runs - logged in with the Salesforce CLI (`sf org login web --alias copado`). Everything the extension reads from Copado - promotions, stories, the pipeline, releases, deployments - comes from here."
           },
           "cmr.copado.environmentOrgs": {
             "type": "object",
             "default": {},
-            "order": 2,
             "additionalProperties": {
               "type": "string"
             },
             "markdownDescription": "Which Salesforce CLI login stands for each Copado environment, by environment name - for example `{ \"QA\": \"qa\" }`. Validations for a stage run as this login, and the page shows it. Filled in the first time an environment cannot be matched by its org credential’s username."
-          },
-          "cmr.promotion.keepDays": {
-            "type": "number",
-            "default": 30,
-            "minimum": 0,
-            "order": 4,
-            "markdownDescription": "Days to keep a finished promotion's local files - every conflict uploaded or resolved in Copado - after it was last refreshed. `0` keeps them until you close the promotion."
-          },
-          "cmr.copado.watchSeconds": {
-            "type": "number",
-            "default": 15,
-            "minimum": 5,
-            "maximum": 300,
-            "order": 4,
-            "markdownDescription": "While Copado deploys a promotion, how often (in seconds) the Deployment tab reads its job records again. Read-only; it stops when the job finishes or the page closes."
-          },
-          "cmr.copado.recreateBranchField": {
-            "type": "string",
-            "default": "",
-            "order": 5,
-            "scope": "resource",
-            "markdownDescription": "The API name of Copado’s **Re-create promotion branch** checkbox on the promotion. Empty finds it by itself - a checkbox whose name or label says re-create (or rebuild) and branch. Set it only if your Copado version calls it something else."
-          },
-          "cmr.promotion.autoResolve": {
-            "type": "boolean",
-            "default": false,
-            "order": 3,
-            "markdownDescription": "Resolve automatically the conflict files that need no decision - the sides agree, or only one side changed - so they are ready to upload without you. **Off** (the default): nothing is resolved without you; a clean merge is offered as a suggestion that you review and accept, and code keeps every conflict block for you to decide."
           },
           "cmr.borrow.sourceOrg": {
             "type": "string",
@@ -681,8 +386,7 @@
             "scope": "resource",
             "markdownDescription": "The Salesforce CLI alias (or username) of the org the **pre-check** borrows missing components from - read-only, for the pre-check alone. Empty: the promotion’s source environment’s login, asked for once."
           }
-        },
-        "order": 6
+        }
       },
       {
         "title": "Repository",
@@ -690,7 +394,6 @@
           "cmr.repo.url": {
             "type": "string",
             "default": "",
-            "order": 1,
             "scope": "machine-overridable",
             "markdownDescription": "The address of the repository Copado commits to. **Leave empty to take it from Copado’s Git Repository record**: the first validation from a branch asks only for the read-only token. Azure DevOps, GitHub, GitLab and Bitbucket Cloud; the token is kept in VS Code’s encrypted secret storage."
           },
@@ -704,95 +407,44 @@
               "bitbucket"
             ],
             "default": "auto",
-            "order": 2,
             "markdownDescription": "Which host the address belongs to. `auto` recognises dev.azure.com, *.visualstudio.com, github.com, gitlab.com and bitbucket.org; pick it for a self-hosted Azure DevOps Server, GitHub Enterprise or GitLab."
           },
           "cmr.repo.featureBranch": {
             "type": "string",
             "default": "feature/{story}",
-            "order": 3,
             "markdownDescription": "The branch a user story’s commits are on, with `{story}` for its number - Copado’s convention is `feature/{story}`. When a Copado record of the story names its branch, that name is used instead."
           },
           "cmr.repo.promotionBranch": {
             "type": "string",
             "default": "promotion/{promotion}",
-            "order": 4,
             "markdownDescription": "The branch Copado builds for a promotion, with `{promotion}` for its name (for example `P12345`). **Validate promotion branch** reads the promotion’s components from it."
-          }
-        },
-        "order": 7
-      },
-      {
-        "title": "Git branches",
-        "order": 8,
-        "properties": {
-          "cmr.git.targetBranch": {
-            "type": "string",
-            "default": "",
-            "order": 1,
-            "description": "The branch that keeps everything - usually the environment branch you promote into, for example qa or uat. Empty asks each time."
-          },
-          "cmr.git.incomingBranch": {
-            "type": "string",
-            "default": "",
-            "order": 2,
-            "description": "The branch being promoted, for example dev or a feature branch. Its values win a real conflict. Empty asks each time and suggests the branch you are on."
-          },
-          "cmr.git.remote": {
-            "type": "string",
-            "default": "origin",
-            "order": 3,
-            "description": "Remote used when a branch is not present locally, and for fetching."
-          },
-          "cmr.git.fetchFirst": {
-            "type": "boolean",
-            "default": true,
-            "order": 4,
-            "description": "Fetch from the remote before comparing, so remote branches are current."
-          },
-          "cmr.git.confirmBranches": {
-            "type": "boolean",
-            "default": true,
-            "order": 5,
-            "description": "Show the branch pickers each time, with the settings above pre-selected. Turn off to go straight to the comparison."
-          },
-          "cmr.git.includeBothChanged": {
-            "type": "boolean",
-            "default": true,
-            "order": 6,
-            "description": "Also list files both branches changed that git can merge on its own. A line-by-line merge of metadata XML can still produce duplicates."
-          },
-          "cmr.git.metadataOnly": {
-            "type": "boolean",
-            "default": false,
-            "order": 7,
-            "description": "Hide files that are not Salesforce metadata XML."
           }
         }
       },
       {
-        "title": "Org validation",
-        "order": 9,
+        "title": "Pre-check",
         "properties": {
           "cmr.sf.path": {
             "type": "string",
             "default": "sf",
-            "order": 1,
             "description": "The Salesforce CLI executable. Orgs come from what you have authorised with it - no credentials are stored by this extension."
           },
-          "cmr.org.target": {
-            "type": "string",
-            "default": "",
-            "order": 3,
-            "description": "Alias or username of the org to validate against. Empty asks each time."
+          "cmr.validate.waitMinutes": {
+            "type": "number",
+            "default": 60,
+            "description": "How long to wait for a retrieve or validation before giving up."
           },
-          "cmr.org.confirm": {
+          "cmr.validate.warnOnProduction": {
             "type": "boolean",
             "default": true,
-            "order": 4,
-            "description": "Show the org pickers each time, with the settings above pre-selected."
+            "description": "Confirm before validating against an org that does not look like a sandbox."
           },
-          "cmr.validate.testLevel": {
+          "cmr.output.maskIdentities": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "Mask usernames, email addresses, org and user ids and My Domain addresses in the output panel and in copied reports - useful before pasting logs into a ticket. Session tokens are always masked."
+          },
+          "cmr.precheck.testLevel": {
             "type": "string",
             "enum": [
               "ask",
@@ -801,7 +453,6 @@
               "NoTestRun"
             ],
             "default": "ask",
-            "order": 6,
             "enumDescriptions": [
               "When the package contains Apex, ask which test classes to run, pre-selecting the ones in the package.",
               "Run the test classes in the package plus Default Tests, without asking.",
@@ -809,172 +460,37 @@
               "Run no tests."
             ],
             "description": "Test level when the package contains Apex."
-          },
-          "cmr.validate.testLevelWithoutApex": {
-            "type": "string",
-            "enum": [
-              "NoTestRun",
-              "RunLocalTests"
-            ],
-            "default": "NoTestRun",
-            "order": 7,
-            "description": "Test level when the package has no Apex. NoTestRun runs a check-only 'sf project deploy start --dry-run', because 'deploy validate' does not accept NoTestRun. RunLocalTests uses 'deploy validate' and runs every local test.",
-            "enumDescriptions": [
-              "Check-only deployment, no tests. Fast - right for sandboxes.",
-              "Check-only deployment running all local tests. Slow."
-            ]
-          },
-          "cmr.validate.testClassPattern": {
-            "type": "string",
-            "default": "Test$",
-            "order": 8,
-            "description": "Regular expression that marks an Apex class in the package as a test class, to pre-select it."
-          },
-          "cmr.validate.defaultTests": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "default": [],
-            "order": 9,
-            "description": "Test classes always offered when the package contains Apex."
-          },
-          "cmr.validate.waitMinutes": {
-            "type": "number",
-            "default": 60,
-            "order": 10,
-            "description": "How long to wait for a retrieve or validation before giving up."
-          },
-          "cmr.validate.warnOnProduction": {
-            "type": "boolean",
-            "default": true,
-            "order": 11,
-            "description": "Confirm before validating against an org that does not look like a sandbox."
-          },
-          "cmr.validate.revealOutput": {
-            "type": "boolean",
-            "default": true,
-            "order": 12,
-            "description": "Open the output panel when a retrieve or validation starts, so the Salesforce CLI's own progress - stages, component and test counts - is visible as it happens."
-          },
-          "cmr.validate.progressInterval": {
-            "type": "number",
-            "default": 0,
-            "minimum": 0,
-            "maximum": 300,
-            "order": 13,
-            "markdownDescription": "`0` (default): when the CLI reprints its progress block, the output panel shows the **whole block only when its text or values change** - a stage finishing, Pending becoming Succeeded, `Components: 12/27` moving. Spinner glyphs (`| / - \\`) and ticking timers are not changes; they show live in the progress notification. Set a number of seconds to also show an unchanged block that often."
-          },
-          "cmr.validate.skipSourceTracking": {
-            "type": "boolean",
-            "default": true,
-            "order": 14,
-            "markdownDescription": "Skip the CLI's source-tracking step (it sets `SF_DISABLE_SOURCE_MEMBER_POLLING=true` for retrieves and validations). After a retrieve completes, the CLI normally polls the org's SourceMember object to update its local tracking; this extension overwrites files by design, so that step only adds time. If you also use tracked commands such as a plain `sf project retrieve start` in this project, run `sf project reset tracking` afterwards, or turn this off."
-          },
-          "cmr.output.maskIdentities": {
-            "type": "boolean",
-            "default": false,
-            "order": 15,
-            "markdownDescription": "Mask usernames, email addresses, org and user ids and My Domain addresses in the output panel and in copied reports - useful before pasting logs into a ticket. Session tokens are always masked."
           }
         }
       },
       {
-        "title": "Guardrails",
-        "properties": {
-          "cmr.guard.allowedTargetOrgs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "default": [],
-            "order": 1,
-            "markdownDescription": "Orgs that may be validated against, by alias or username; `*` is a wildcard, and `production` / `sandbox` match by org kind. Empty allows any org. A `copado-policy.json` file at the project root, when present, replaces all guardrail settings."
-          },
-          "cmr.guard.blockedTargetOrgs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "default": [],
-            "order": 2,
-            "markdownDescription": "Orgs that may never be validated against. Wins over the allowed list."
-          },
-          "cmr.guard.allowProduction": {
-            "type": "boolean",
-            "default": true,
-            "order": 3,
-            "markdownDescription": "Allow validating against production orgs at all. Validation is always check-only."
-          },
-          "cmr.guard.minimumTestLevel": {
-            "type": "object",
-            "default": {},
-            "order": 4,
-            "additionalProperties": {
-              "type": "string",
-              "enum": [
-                "NoTestRun",
-                "RunSpecifiedTests",
-                "RunLocalTests",
-                "RunAllTestsInOrg"
-              ]
-            },
-            "markdownDescription": "Lowest test level per org pattern, for example `{ \"production\": \"RunLocalTests\" }`. A lower choice is raised automatically, and the output says so."
-          },
-          "cmr.guard.environments": {
-            "type": "object",
-            "default": {},
-            "order": 5,
-            "additionalProperties": {
-              "type": "object",
-              "properties": {
-                "minimumTestLevel": {
-                  "type": "string",
-                  "enum": [
-                    "NoTestRun",
-                    "RunSpecifiedTests",
-                    "RunLocalTests",
-                    "RunAllTestsInOrg"
-                  ]
-                },
-                "requiredTargetUser": {
-                  "type": [
-                    "string",
-                    "array"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "coverage": {
-                  "type": "number",
-                  "minimum": 0,
-                  "maximum": 100
-                }
-              }
-            },
-            "markdownDescription": "Rules per Copado environment, by its name - for example `{ \"UAT\": { \"minimumTestLevel\": \"RunLocalTests\", \"coverage\": 85 }, \"Production\": { \"requiredTargetUser\": \"release.user@*\" } }`. `requiredTargetUser` is the login a validation for that stage must use (`*` is a wildcard); `coverage` the lowest per-class coverage for the Apex in the package. A `copado-policy.json` with an `environments` block replaces this."
-          }
-        },
-        "order": 10
-      },
-      {
         "title": "Network",
-        "order": 11,
         "properties": {
           "cmr.http.proxy": {
             "type": "string",
             "default": "",
-            "order": 1,
             "scope": "machine",
             "markdownDescription": "Proxy for the Copado org and the Git host, such as `http://proxy.example.com:8080` or `http://user:password@proxy:8080`. Empty uses VS Code’s **Http: Proxy**, then `HTTPS_PROXY`. `NO_PROXY` is honoured; this machine (`localhost`) is never proxied."
           },
           "cmr.http.caFile": {
             "type": "string",
             "default": "",
-            "order": 2,
             "scope": "machine",
             "markdownDescription": "A PEM file of extra certificates to trust, for a proxy that inspects TLS with its own certificate. VS Code’s **Http: Proxy Strict SSL** also applies through a proxy."
+          },
+          "cmr.download.parallel": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 20,
+            "description": "How many conflict files are downloaded from Copado at once. Salesforce sets no limit on requests that finish within 20 seconds, and caps an org at 25 running longer - shared with everything else that calls the org, Copado included - so 10 is fast and leaves room."
+          },
+          "cmr.upload.parallel": {
+            "type": "integer",
+            "default": 5,
+            "minimum": 1,
+            "maximum": 10,
+            "description": "How many resolutions are uploaded to Copado at once. Each is sent compressed, as raw bytes rather than base64; a large one can run past 20 seconds, so this stays well under the org's 25 long-running requests."
           }
         }
       }
@@ -991,45 +507,56 @@
     "views": {
       "cmrContainer": [
         {
-          "id": "cmrStart",
-          "name": "Release Assistant",
-          "icon": "media/merge.svg",
-          "contextualTitle": "Copado",
-          "when": "!cmr.hasPackage && !cmr.hasValidation && !cmr.hasBranchCheck"
+          "id": "cmrPromotion",
+          "type": "webview",
+          "name": "Promotion",
+          "contextualTitle": "Copado"
         },
         {
-          "id": "cmrDeployView",
-          "name": "Deploy Check",
-          "icon": "media/merge.svg",
+          "id": "cmrFiles",
+          "name": "Files",
           "contextualTitle": "Copado",
-          "when": "cmr.hasPackage || cmr.hasValidation"
+          "when": "cmr.hasPromotion"
         },
         {
-          "id": "cmrBranchView",
-          "name": "Branch Conflicts",
-          "icon": "media/merge.svg",
+          "id": "cmrPrecheck",
+          "name": "Pre-check",
           "contextualTitle": "Copado",
-          "when": "cmr.hasBranchCheck"
+          "when": "cmr.hasPromotion"
+        },
+        {
+          "id": "cmrRecent",
+          "name": "Recent promotions",
+          "contextualTitle": "Copado",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "cmrTools",
+          "name": "Tools",
+          "contextualTitle": "Copado",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "cmrConnections",
+          "name": "Connections",
+          "contextualTitle": "Copado",
+          "visibility": "collapsed"
         }
       ]
-    },
-    "viewsWelcome": [
-      {
-        "view": "cmrStart",
-        "contents": "Resolve a Copado promotion, follow a story through the pipeline and check deployments - all on one page.\n[Open Release Assistant](command:cmr.page.open)\nAlso: [validate a deployment](command:cmr.validate.run), [build a package.xml from a commit](command:cmr.package.fromCommit), [check branch conflicts](command:cmr.git.check)."
-      }
-    ]
+    }
   },
   "scripts": {
     "test": "node test/smoke.js",
     "test:browser": "node test/browser.js",
     "test:vscode": "node test/integration/runTest.js",
-    "check": "node scripts/check-unused.js && node scripts/check-activation.js",
+    "check": "node scripts/check-unused.js && node scripts/check-activation.js && node scripts/manifest.js --check && node scripts/check-layout.js",
     "package": "node scripts/package.js",
     "package:check": "node scripts/check-package.js",
     "tidy": "node scripts/tidy.js",
     "package:vsce": "npx @vscode/vsce package",
-    "corpus": "node scripts/corpus.js"
+    "corpus": "node scripts/corpus.js",
+    "manifest": "node scripts/manifest.js",
+    "check:names": "node scripts/check-names.js"
   },
   "author": {
     "name": "Nikesh Varma"
@@ -1037,7 +564,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "In a folder you have not trusted, the extension does not run the Salesforce CLI or git: retrieve, validation, branch conflicts and Copado downloads are turned off. Merging, formatting and checks still work.",
+      "description": "In a folder you have not trusted, the extension does not run the Salesforce CLI: opening promotions, the pre-check and Copado downloads are turned off. Merging, formatting and checks still work.",
       "restrictedConfigurations": [
         "cmr.sf.path",
         "cmr.copado.org",

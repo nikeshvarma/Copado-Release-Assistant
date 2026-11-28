@@ -237,3 +237,52 @@ body.three .heads > div { text-align: center; }
 
 /* a version of thousands of lines: its first lines, and how many more */
 .zone.alt .alt-more { font-style: italic; opacity: .75; }
+
+/* 6.0: codicons - VS Code's own icon font, shipped beside this file */
+@font-face { font-family: codicon; src: url(codicon.ttf) format("truetype"); }
+.ci { font-family: codicon; font-style: normal; font-weight: normal; font-size: 16px; line-height: 1; display: inline-block; width: 16px; text-align: center; vertical-align: -3px; flex: none; -webkit-font-smoothing: antialiased; }
+.acts .ib .ci, .top button .ci { display: block; }
+.top button .ci { display: block; flex: 0 0 auto; }
+.acts .ib .ci { display: block; }
+.acts .ib.on span, .acts .ib.on .ci { color: var(--vscode-editor-background, #1e1e1e); stroke: var(--vscode-editor-background, #1e1e1e); }
+/* each codicon by its code point */
+.ci-ea70::before { content: "\ea70"; }
+.ci-ea76::before { content: "\ea76"; }
+.ci-ea7c::before { content: "\ea7c"; }
+.ci-eab2::before { content: "\eab2"; }
+.ci-eab4::before { content: "\eab4"; }
+.ci-eab7::before { content: "\eab7"; }
+.ci-eae2::before { content: "\eae2"; }
+.ci-eb73::before { content: "\eb73"; }
+.ci-ebb6::before { content: "\ebb6"; }
+.ci-ebcb::before { content: "\ebcb"; }
+/* the merge editor draws its icons at 14 px, as its SVGs were */
+.ci { font-size: 14px; width: 14px; vertical-align: -2px; }
+.ci-ebfd::before { content: "\ebfd"; }
+.ci-ebfe::before { content: "\ebfe"; }
+.tb .ci + span { margin-left: 4px; }
+
+/* 6.3: high contrast */
+body.vscode-high-contrast .tb { border: 1px solid var(--vscode-contrastBorder); }
+
+/* 6.5: one colour each - VS Code's own diff and gutter colours, so they follow your theme and high contrast:
+   red removed (whatever the reason), green added, blue changed or moved, amber a conflict to choose */
+:root {
+  --red: var(--vscode-diffEditor-removedLineBackground, rgba(241, 76, 76, .17)); --red-strong: var(--vscode-editorGutter-deletedBackground, #f14c4c);
+  --green: var(--vscode-diffEditor-insertedLineBackground, rgba(155, 185, 85, .22)); --green-strong: var(--vscode-editorGutter-addedBackground, #89d185);
+  --blue: color-mix(in srgb, var(--vscode-editorGutter-modifiedBackground, #3794ff) 18%, transparent); --blue-strong: var(--vscode-editorGutter-modifiedBackground, #3794ff);
+  --yellow: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 16%, transparent); --yellow-strong: var(--vscode-editorWarning-foreground, #cca700);
+  --orange: var(--blue); --orange-strong: var(--blue-strong); --orange-text: var(--blue-text);
+  --purple: var(--blue); --purple-strong: var(--blue-strong); --purple-text: var(--blue-text);
+}
+body.vscode-light { --orange-text: var(--blue-text); --purple-text: var(--blue-text); }
+.chip.keep, .chip.mv { background: color-mix(in srgb, var(--blue-strong) 20%, transparent); color: var(--blue-text); }
+.chip.feat { background: color-mix(in srgb, var(--green-strong) 20%, transparent); color: var(--green-strong); }
+.chip.del { background: color-mix(in srgb, var(--red-strong) 20%, transparent); color: var(--red-text); }
+.acts .ib.keep { color: var(--blue-text); }
+/* a duplicate taken out is a removal: red, as every one */
+.monaco-editor .dupl-l { background: var(--red); }
+.zone.pad.del { background: repeating-linear-gradient(-45deg, var(--red) 0 6px, color-mix(in srgb, var(--red-strong) 22%, transparent) 6px 7px); }
+.zone.head.dupr { color: var(--red-text); box-shadow: inset 3px 0 0 var(--red-strong); }
+#stWhy { color: var(--vscode-descriptionForeground); }
+#stWhy .lk { color: var(--vscode-textLink-foreground); cursor: pointer; text-decoration: underline; margin-left: 4px; }

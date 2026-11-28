@@ -1,0 +1,40 @@
+/* the side bar's Promotion view - VS Code's theme variables only, codicons only */
+@font-face { font-family: codicon; src: url(codicon.ttf) format("truetype"); }
+:root { --todo: var(--vscode-editorWarning-foreground); --ready: var(--vscode-testing-iconPassed); --up: var(--vscode-charts-blue); --copado: var(--vscode-descriptionForeground); }
+body { margin: 0; padding: 8px 14px 14px 20px; color: var(--vscode-foreground); font-family: var(--vscode-font-family); font-size: 13px; }
+.ci { font-family: codicon; font-style: normal; font-size: 16px; line-height: 1; display: inline-block; width: 16px; text-align: center; vertical-align: -3px; }
+h2 { margin: 0; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.pill { margin-left: auto; font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 9px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); white-space: nowrap; }
+.pill.todo { color: var(--todo); background: color-mix(in srgb, var(--todo) 16%, transparent); }
+.pill.ready { color: var(--ready); background: color-mix(in srgb, var(--ready) 16%, transparent); }
+.route { margin-top: 3px; color: var(--vscode-descriptionForeground); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+.strip { display: flex; gap: 2px; height: 6px; margin-top: 12px; border-radius: 2px; overflow: hidden; }
+.strip i { display: block; } .strip .todo { background: var(--todo); } .strip .ready { background: var(--ready); } .strip .up { background: var(--up); } .strip .copado { background: var(--copado); opacity: .6; }
+.legend { display: flex; gap: 12px; margin-top: 8px; font-size: 12px; color: var(--vscode-descriptionForeground); flex-wrap: wrap; }
+.legend b { color: var(--vscode-foreground); font-weight: 600; margin-right: 3px; }
+.btns { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+button { height: 26px; border: 0; border-radius: 2px; font: inherit; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
+  background: var(--vscode-button-background); color: var(--vscode-button-foreground); padding: 0 10px; white-space: nowrap; }
+button:hover { background: var(--vscode-button-hoverBackground); }
+button.s { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+button.s:hover { background: var(--vscode-button-secondaryHoverBackground); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+input { width: 100%; box-sizing: border-box; height: 26px; padding: 0 8px; border-radius: 2px; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
+.t { font-weight: 600; margin-bottom: 8px; }
+p { margin: 10px 0 0; color: var(--vscode-descriptionForeground); font-size: 12px; line-height: 1.5; }
+/* each codicon by its code point */
+.ci-ea64::before { content: "\ea64"; }
+.ci-ea79::before { content: "\ea79"; }
+.ci-ea94::before { content: "\ea94"; }
+.ci-ea9c::before { content: "\ea9c"; }
+.ci-eac3::before { content: "\eac3"; }
+.ci-eaf8::before { content: "\eaf8"; }
+.ci-eafe::before { content: "\eafe"; }
+.ci-eb14::before { content: "\eb14"; }
+.ci-eb37::before { content: "\eb37"; }
+*, *::before, *::after { box-sizing: border-box; }
+/* 6.3: high contrast */
+body.vscode-high-contrast button { border: 1px solid var(--vscode-contrastBorder); }
+body.vscode-high-contrast .strip { outline: 1px solid var(--vscode-contrastBorder); }

@@ -30,3 +30,12 @@ src/liveMarks.js
 treeView.js
 src/quickPair.js
 lifecycleUi.js
+# 6.0.0-beta: guardrails (D4) and Branch Conflicts with local git (D2)
+src/guard.js
+src/gitops.js
+# 5.11.0: the engine moved into src/core/ and src/platform/
+src/platform/mergePanel.js
+src/platform/mergePanel.js
+# 6.3.1: the 3.x tests in three parts
+test/smoke3.js
+src/core/copado/selective.js

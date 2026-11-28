@@ -106,7 +106,7 @@
     R.addCommand(monaco.KeyCode.F8, () => nextProblem(1));
     for (const ed of [L, R]) {
       ed.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.KeyZ, () => setWrap(!S.wrap));
-      if (ed === R) ed.addCommand(monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, () => { if ((S.language || 'xml') === 'xml') formatNow(); });
+      if (ed === R) ed.addCommand(monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, () => { if ((S.language || 'xml') === 'xml') { if (S.plain) bothSides('format'); else formatNow(); } });
       ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Equal, () => zoom(1));
       ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Minus, () => zoom(-1));
       ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Digit0, () => zoom(0));
@@ -191,7 +191,10 @@
       .concat(ro ? [] : [['Paste', 'Ctrl+V', () => pasteInto(ed)]])
       .concat([null, ['Select all', 'Ctrl+A', () => ed.setSelection(ed.getModel().getFullModelRange())], ['Find', 'Ctrl+F', () => ed.getAction('actions.find').run()]])
       // the extension's own metadata commands, as in VS Code's editor: on your side, for metadata
-      .concat((ro && !S.plain) || !S.tidy ? [] : [null, ['Format and Order Metadata', 'Shift+Alt+F', () => formatNow(ed === L ? 'left' : 'right')], ['Remove Duplicate Entries', '', () => dedupeNow(ed === L ? 'left' : 'right')]]);
+      // F5: comparing two files, both sides at once - and said so; merging, your resolution
+      .concat((ro && !S.plain) || !S.tidy ? [] : S.plain
+        ? [null, ['Format and Order Metadata, both sides', 'Shift+Alt+F', () => bothSides('format')], ['Remove Duplicate Entries, both sides', '', () => bothSides('dedupe')]]
+        : [null, ['Format and Order Metadata, your resolution', 'Shift+Alt+F', () => formatNow(ed === L ? 'left' : 'right')], ['Remove Duplicate Entries, your resolution', '', () => dedupeNow(ed === L ? 'left' : 'right')]]);
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || '');
     m.innerHTML = items.map((it, i) => it ? '<div class="mi" role="menuitem" tabindex="-1" data-i="' + i + '"><span>' + it[0] + '</span><span class="sc">' + it[1].replace('Ctrl', mac ? '\u2318' : 'Ctrl') + '</span></div>' : '<div class="sep"></div>').join('');
     m.hidden = false;
@@ -267,7 +270,7 @@
     }
     for (const d of m.dupRows || []) {
       const s = segs.find(x => x.l0 <= d.t0 && d.t0 < Math.max(x.l1, x.l0 + 1)), f = s ? s.f0 : sideOf(d.b0).f;
-      items.right.push({ after: d.b0, lines: 0, px: HEAD, node: rowNode('dupr', ROW(dupKey(d))[1]), buttons: d.kept ? (d.swap ? [['\u21b6', 'Keep ' + d.label + ' instead', d.swap, 'dupr']] : []) : [['\u21b6', 'Keep', keepOp(d), 'dupr']], cls: 'dupr' });
+      items.right.push({ after: d.b0, lines: 0, px: HEAD, node: rowNode('dupr', dupWord(d) || ROW(dupKey(d))[1]), buttons: d.kept ? (d.swap ? [['\u21b6', 'Keep ' + d.label + ' instead', d.swap, 'dupr']] : []) : [['\u21b6', d.count > 1 ? 'Keep all' : 'Keep', keepOp(d), 'dupr']], cls: 'dupr' });
       items.left.push({ after: d.t0, lines: 0, px: HEAD, node: zoneNode('head side3') });
       items.feat.push({ after: f, lines: 0, px: HEAD, node: zoneNode('head side3') });
       whole(ld, d.t0, d.t1, 'dupl-l', null);
@@ -368,7 +371,12 @@
   const byChoice = (r, leave) => { const o = {}; for (const a of r.actions) if (a.choice !== leave) o[a.choice] = Object.assign([a.op], { review: r.id, choice: a.choice }); return o; };
   const keepOp = d => d.kept ? d.swap : [{ b0: d.b0, b1: d.b0, insert: d.ghost.join(''), expect: [] }];
   const dupKey = d => d.kept ? (d.swap ? 'dupKept' : 'dupGone') : 'dupRemoved';
-  const dupButton = (it, d) => { if (it && d.kept) it.buttons = d.swap ? it.buttons.map(b => [b[0], 'Keep ' + d.label + ' instead'].concat(b.slice(2))) : []; return it; };
+  const dupWord = d => d.count > 1 ? 'Duplicate \u00b7 ' + d.count + ' copies taken out' : null;
+  const dupButton = (it, d) => {
+    if (it && d.kept) it.buttons = d.swap ? it.buttons.map(b => [b[0], 'Keep ' + d.label + ' instead'].concat(b.slice(2))) : [];
+    else if (it && d.count > 1) it.buttons = it.buttons.map(b => [b[0], 'Keep all'].concat(b.slice(2)));
+    return it;
+  };
   const tagOf = r => r.positions && !r.needs && r.chosen === 'feature' ? 'positions' : r.needs ? 'conflict' : r.outcome === 'removed' ? 'removedRes' : r.outcome === 'leftout' ? 'leftOut' : 'resolved';
   const struckNode = (r, lines) => ghostNode(lines, r.outcome === 'leftout' ? 'leftout' : 'gone');
   // a conflict's row: the version accepted shown as chosen; nothing chosen yet, said
@@ -401,20 +409,10 @@
   }
 
   // icons: drawn, one size and one weight everywhere - rows, toolbar, the hidden-lines bar
-  const SVG = d => '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
-  const ICON = {
-    undo: SVG('<path d="M5.5 3.5 2.5 6.5l3 3"/><path d="M2.5 6.5h7a4 4 0 0 1 0 8H7"/>'),
-    x: SVG('<path d="m4 4 8 8M12 4l-8 8"/>'),
-    swap: SVG('<path d="M2.5 5h10l-2.5-2.5M13.5 11h-10L6 13.5"/>'),
-    both: SVG('<path d="M3 4.5h10M3 8h10M3 11.5h6"/>'),
-    up: SVG('<path d="m4 10 4-4 4 4"/>'), down: SVG('<path d="m4 6 4 4 4-4"/>'),
-    more: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="currentColor"><circle cx="3.5" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="12.5" cy="8" r="1.4"/></svg>',
-    // arrows opening away from a line: the hidden-lines row, in the line-number column
-    expand: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4M6 4l2-2 2 2M8 14v-4M6 12l2 2 2-2M3.5 8h9"/></svg>',
-    eye: SVG('<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>'),
-    check: SVG('<path d="m3 8.5 3 3 7-7"/>'),
-    chev: '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>'
-  };
+  // 6.0: codicons - the font VS Code uses, shipped as media/codicon.ttf
+  // the glyph drawn by CSS (::before), so it is never in the text people copy or read
+  const CI = n => '<i class="ci ci-' + n.toString(16) + '" aria-hidden="true"></i>';
+  const ICON = {undo: CI(0xeae2), x: CI(0xea76), swap: CI(0xebcb), both: CI(0xebb6), up: CI(0xeab7), down: CI(0xeab4), more: CI(0xea7c), expand: CI(0xeb73), eye: CI(0xea70), check: CI(0xeab2), chev: CI(0xeab4)};
   const GLYPH = { '\u21b6': 'undo', '\u2715': 'x', '\u21c4': 'swap', '\u2261': 'both' };
 
   // the rows between lines: one word in the colour of the change, and icon buttons whose names are their tooltips
@@ -424,6 +422,7 @@
     'changed-feature': ['feat', 'Changed', [['\u21b6', 'Use target']]], 'changed-own': ['own', 'Edited', [['\u21b6', 'Use target']]],
     removed: ['rem', 'Removed', [['\u21b6', 'Restore']]], notin: ['rem', 'Not in ' + side(), [['\u21b6', 'Restore']]],
     dupRemoved: ['dupr', 'Duplicate', [['\u21b6', 'Keep']]],
+    moved: ['own', 'Moved', []],
     dupKept: ['dupr', 'Duplicate \u00b7 the copy granting more kept', [['\u21b6', 'Keep the other instead']]],
     // the copy kept is no longer as it was - the entry's own conflict, or your edit: nothing to swap
     dupGone: ['dupr', 'Duplicate \u00b7 the other copy taken out', []],
@@ -454,6 +453,7 @@
 
   function draw(m) {
     S.marks = m;
+    markRuler(((m && m.rows) || []).filter(r => r.kind === 'conflict' || r.needs != null));
     document.body.classList.toggle('single', !!m.single);
     const lh = R.getOption(monaco.editor.EditorOption.lineHeight);
     const HEAD = Math.max(22, lh + 3), FOLD = lh + 4;
@@ -484,7 +484,11 @@
     };
     const ld = [], rd = [], fd = [];
     const whole = (arr, l0, l1, cls, ruler, glyph) => { if (l1 > l0) arr.push({ range: new monaco.Range(l0 + 1, 1, l1, 1), options: { isWholeLine: true, className: cls, linesDecorationsClassName: cls + '-g', glyphMarginClassName: glyph || undefined, overviewRuler: ruler ? { color: ruler, position: monaco.editor.OverviewRulerLane.Full } : undefined } }); };
-    const ORANGE = 'rgba(232,145,45,.9)', RED = 'rgba(241,76,76,.7)', GREEN = 'rgba(137,209,133,.8)', BLUE = 'rgba(55,148,255,.8)', PURPLE = 'rgba(177,128,215,.9)', YELLOW = 'rgba(204,167,0,.9)';
+    // 6.5: one colour each, VS Code's own diff colours: red removed, green added, blue changed, amber a conflict to choose
+    const css = getComputedStyle(document.body), tone = (v, d) => (css.getPropertyValue(v) || '').trim() || d;
+    const RED = tone('--vscode-editorGutter-deletedBackground', 'rgba(241,76,76,.7)'), GREEN = tone('--vscode-editorGutter-addedBackground', 'rgba(137,209,133,.8)'),
+      BLUE = tone('--vscode-editorGutter-modifiedBackground', 'rgba(55,148,255,.8)'), YELLOW = tone('--vscode-editorWarning-foreground', 'rgba(204,167,0,.9)'), ORANGE = BLUE;
+    S.gitExtra = { removed: 0, moved: 0, dups: 0 };
 
     // a right-hand line's place on the left: line for line inside an unchanged piece, the piece's start otherwise
     const holding = b => m.pieces.find(p => p.b0 <= b && b < p.b1);
@@ -497,9 +501,29 @@
       for (const g of r.ghosts) g.cls === 'struck' ? zone('right', g.at, g.lines.length, struckNode(r, g.lines)) : zone('right', g.at, shownOf(g.lines) + 1, altNode(g.title, g.lines, g.removes));
       for (const [h0, h1] of r.hl) whole(rd, h0, h1, done ? 'res' : 'conf', done ? GREEN : YELLOW);
     }
-    if (m.single) for (const d of m.dupRows || []) { dupButton(row(dupKey(d), d.b0, d.b0, [keepOp(d)], null), d); zone('right', d.b0, d.ghost.length, ghostNode(d.ghost, 'dupr')); }
+    if (m.single) for (const d of m.dupRows || []) { dupButton(row(dupKey(d), d.b0, d.b0, [keepOp(d)], dupWord(d)), d); zone('right', d.b0, d.ghost.length, ghostNode(d.ghost, 'dupr')); }
     // two panels: the copy's lines on the left, greyed; the row level on both sides
-    if (!m.single && !m.three && m.git) for (const d of m.dupRows || []) { dupButton(row(dupKey(d), d.b0, d.t0, [keepOp(d)], null), d); whole(ld, d.t0, d.t1, 'dupl-l', null); }
+    if (!m.single && !m.three && m.git) for (const d of m.dupRows || []) { dupButton(row(dupKey(d), d.b0, d.t0, [keepOp(d)], dupWord(d)), d); whole(ld, d.t0, d.t1, 'del', RED); S.gitExtra.dups++; }
+    // the target's lines of a copy taken out: grey, as a removed copy - not red, as lines removed
+    const dupLines = (a0, a1) => (m.dupRows || []).some(d => d.t0 < a1 && a0 < d.t1);
+    // 6.5: the same lines elsewhere in your resolution, where the target does not have them - a move, not a removal
+    // git lines up text: a removed entry can come out sliced - its last line and the next one's first - so the slice is
+    // slid, as far as the same lines allow, to where it holds whole elements before it is looked for
+    const movedTo = p => {
+      const left = L.getModel().getLinesContent().map(l => l.trim()), have = R.getModel().getLinesContent().map(l => l.trim()), n = p.a1 - p.a0;
+      if (!n) return -1;
+      const whole = (a0) => { let d = 0; for (const l of left.slice(a0, a0 + n)) { d += (l.match(/<[A-Za-z]/g) || []).length - (l.match(/<\/|\/>/g) || []).length; if (d < 0) return false; } return d === 0; };
+      const tries = [p.a0];
+      for (let a = p.a0; a > 0 && left[a - 1] === left[a - 1 + n] && tries.length < 12; a--) tries.push(a - 1);
+      for (let a = p.a0; a + n < left.length && left[a] === left[a + n] && tries.length < 24; a++) tries.push(a + 1);
+      for (const a0 of tries) {
+        if (!whole(a0)) continue;
+        const want = left.slice(a0, a0 + n);
+        if (!want.some(Boolean)) continue;
+        for (let k = 0; k + n <= have.length; k++) if (Math.abs(k - p.b0) > 1 && want.every((w, j) => have[k + j] === w)) return k;
+      }
+      return -1;
+    };
     const conflictRows = !m.single && m.code && !m.plain && !m.three ? (m.rows || []) : [];
     // a line under a choice's row is the choice's - and a member left out is its row, not a removal as well
     const underConflict = p => conflictRows.some(r => (p.b0 < r.b1 && r.b0 < Math.max(p.b1, p.b0 + 1)) || (r.b0 === r.b1 && p.b1 === p.b0 && p.b0 === r.b0));
@@ -516,7 +540,7 @@
         if (rows[k] && b.length - q > p) rows[k].innerHTML = esc(b.slice(0, p)) + '<span class="w3f">' + esc(b.slice(p, b.length - q)) + '</span>' + esc(b.slice(b.length - q)); });
     };
     for (const r of conflictRows) {
-      const done = !r.needs, tag = tagOf(r), cls = ROW(tag)[0];
+      const done = !r.needs, tag = tagOf(r);
       const pieceOf = conflictPieces(r);
       const la0 = pieceOf ? pieceOf.a0 : leftOf(r.at), la1 = pieceOf ? pieceOf.a1 : leftOf(r.at), rb1 = pieceOf ? pieceOf.b1 : r.at;
       // the resolution's row: the feature and both - the target's button stands beside its lines, on the left
@@ -546,7 +570,21 @@
       // under a conflict's row: the conflict draws it, its padding too
       if (m.git && underConflict(p)) continue;
       // a promotion's file elsewhere - where only conflicts are marked: colours, no row
-      if (underConflict(p) || m.git) { const lc0 = p.a1 - p.a0, rc0 = p.b1 - p.b0; if (lc0) whole(ld, p.a0, p.a1, 'del'); if (rc0 > lc0) zone('left', p.a1, rc0 - lc0, zoneNode('pad')); if (lc0 > rc0) zone('right', p.b1, lc0 - rc0, zoneNode('pad')); continue; }
+      if (underConflict(p) || m.git) {
+        const lc0 = p.a1 - p.a0, rc0 = p.b1 - p.b0;
+        // 6.5: lines the target has here and your resolution not - moved (the same lines further on: blue, both ends
+        // named), a duplicate taken out (its row above), or removed: red, with a row saying so - never red unexplained
+        const outside = m.git && !underConflict(p);
+        const moved = outside && p.kind === 'removed' ? movedTo(p) : -1;
+        if (lc0 && moved >= 0) { whole(ld, p.a0, p.a1, 'own', BLUE); row('moved', p.b0, p.a0, [], 'Moved \u00b7 now at line ' + (moved + 1)); S.gitExtra.moved++; }
+        // 6.6.3: outside a conflict, as everywhere - green what only your resolution has, blue what both have differently
+        else if (outside && !lc0 && rc0) whole(rd, p.b0, p.b1, 'feat', GREEN);
+        else if (outside && lc0 && rc0 && p.kind !== 'removed') { whole(ld, p.a0, p.a1, 'own', BLUE); whole(rd, p.b0, p.b1, 'own', BLUE); }
+        else if (lc0 && !(m.git && p.kind === 'removed' && dupLines(p.a0, p.a1))) { whole(ld, p.a0, p.a1, 'del', RED); if (outside && p.kind === 'removed') { row('removed', p.b0, p.a0, [], null); S.gitExtra.removed++; } }
+        if (rc0 > lc0) zone('left', p.a1, rc0 - lc0, zoneNode('pad'));
+        if (lc0 > rc0) zone('right', p.b1, lc0 - rc0, zoneNode(p.kind === 'removed' ? 'pad del' : 'pad'));
+        continue;
+      }
       // blank lines only: no row - the panes kept level, nothing more
       if (p.kind === 'blank') {
         const lc0 = p.a1 - p.a0, rc0 = p.b1 - p.b0;
@@ -565,8 +603,9 @@
       if (p.kind === 'removed' || p.kind === 'dropped') {
         // no lines on your side: the target's (or the feature's) lines, struck through, where they were
         const ghost = p.ghost || [];
-        zone('right', p.b0, ghost.length, ghostNode(ghost, p.dupRemoved ? 'dupr' : p.kind));
-        if (p.kind === 'removed') whole(ld, p.a0, p.a1, p.dupRemoved ? 'dupl-l' : 'del', p.dupRemoved ? null : RED); else zone('left', p.a0, ghost.length, zoneNode('pad'));
+        // 6.5: the lines themselves are on the left, in red: beside them a red gap, its reason on the row - not a struck copy
+        if (p.kind === 'removed') { zone('right', p.b0, ghost.length, zoneNode('pad del')); whole(ld, p.a0, p.a1, 'del', RED); }
+        else { zone('right', p.b0, ghost.length, ghostNode(ghost, p.kind)); zone('left', p.a0, ghost.length, zoneNode('pad')); }
         continue;
       }
       if (p.kind === 'kept' || p.kind === 'differs') { whole(rd, p.b0, p.b1, 'keep', ORANGE); continue; }
@@ -743,8 +782,10 @@
     if (m.code) {
       // two panels: the target's side of Copado's file beside it, named
       if (!m.single && !m.three) $('lefthead').innerHTML = '<b>' + esc(S.labels.target || 'Target') + '</b> \u00b7 read-only';
-      $('chips').innerHTML = c.needs ? '<span class="chip conf">' + c.needs + ' conflict' + (c.needs === 1 ? '' : 's') + ' to resolve</span>' + (c.resolved ? '<span class="chip">' + c.resolved + ' resolved</span>' : '')
-        : c.conflicts ? '<span class="chip">' + c.conflicts + ' conflict' + (c.conflicts === 1 ? '' : 's') + ' resolved</span>' : '<span class="chip">no conflicts</span>';
+      const g = S.gitExtra || {}, also = [['del', (g.dups || 0), (g.dups === 1 ? 'duplicate' : 'duplicates') + ' removed'], ['del', g.removed || 0, 'removed'], ['own', g.moved || 0, 'moved']]
+        .filter(x => x[1]).map(x => '<span class="chip ' + x[0] + '">' + x[1] + ' ' + x[2] + '</span>').join('');
+      $('chips').innerHTML = (c.needs ? '<span class="chip conf">' + c.needs + ' conflict' + (c.needs === 1 ? '' : 's') + ' to resolve</span>' + (c.resolved ? '<span class="chip">' + c.resolved + ' resolved</span>' : '')
+        : c.conflicts ? '<span class="chip">' + c.conflicts + ' conflict' + (c.conflicts === 1 ? '' : 's') + ' resolved</span>' : also ? '' : '<span class="chip">no conflicts</span>') + also;
       status();
       return;
     }
@@ -948,8 +989,25 @@
   }
   function formatNow(side) { const ed = side === 'left' ? L : R; S.seq++; api.postMessage({ type: 'format', side: side || 'right', seq: S.seq, text: ed.getValue() }); }
   function dedupeNow(side) { const ed = side === 'left' ? L : R; S.seq++; api.postMessage({ type: 'dedupe', side: side || 'right', seq: S.seq, text: ed.getValue() }); }
+  // F5: both sides of a comparison, one note for the two
+  function bothSides(kind) {
+    S.both = { kind, notes: {}, left: false, right: false };
+    (kind === 'format' ? formatNow : dedupeNow)('left');
+    (kind === 'format' ? formatNow : dedupeNow)('right');
+  }
   function formatted(m) {
+    if (S.both && (m.side === 'left' || m.side === 'right') && !S.both[m.side]) {
+      const b = S.both; b[m.side] = true; b.notes[m.side] = m.error || m.note || (m.text == null || m.text === (m.side === 'left' ? L : R).getValue() ? 'nothing to change' : 'done');
+      const quiet = Object.assign({}, m, { note: '' }); applyFormatted(quiet, true);
+      if (b.left && b.right) { S.both = null; note('Applied to both sides \u2013 left: ' + b.notes.left + '; right: ' + b.notes.right + '. Ctrl+Z on each side undoes it.'); }
+      return;
+    }
+    // F5: a file joined entry by entry had both sides put in Salesforce's order when it opened (F3) - said with the result
+    applyFormatted(S.unionFile && !S.plain && !m.error ? Object.assign({}, m, { note: (m.note || 'Done.') + ' Both sides were put in Salesforce\u2019s order when this file opened.' }) : m, false);
+  }
+  function applyFormatted(m, quiet) {
     const ed = m.side === 'left' ? L : R;
+    if (quiet) { if (m.error || m.text == null || m.text === ed.getValue()) return; const model = ed.getModel(); ed.pushUndoStop(); model.pushEditOperations(ed.getSelections(), [{ range: model.getFullModelRange(), text: m.text }], () => null); ed.pushUndoStop(); return; }
     if (m.error) return note(m.error, true);
     if (m.text == null) return note(m.note || 'Nothing to do.');
     if (m.text === ed.getValue()) return note(m.note || 'Already formatted.');
@@ -1020,7 +1078,7 @@
   // ---- where the cursor is among the changes: "2 of 7" between the arrows ----
   function where() {
     const list = stops(), el = $('pos');
-    if (!list.length) { el.textContent = 'No changes'; return; }
+    if (!list.length) { el.textContent = S.marks && S.marks.git ? 'No conflicts' : 'No changes'; return; }
     const here = R.getPosition() ? R.getPosition().lineNumber - 1 : 0;
     const i = list.filter(l => l <= here).length;
     el.textContent = Math.max(1, i) + ' of ' + list.length;
@@ -1063,7 +1121,10 @@
       S.hide = !!m.hideIdentical;
       S.saved = m.savedText != null ? m.savedText : null;
       S.applyOnly = !!m.applyOnly; S.file = m.file; S.manual = !!m.manual; S.dupRemoved = m.dupRemoved || null;
-      S.plain = !!m.plain; S.tidy = !!m.tidy; S.gitLabels = m.gitLabels || null; S.unionKind = m.unionKind || null;
+      S.plain = !!m.plain; S.tidy = !!m.tidy; S.gitLabels = m.gitLabels || null; S.unionKind = m.unionKind || null; S.unionJoined = !!m.unionJoined; S.unionFile = !!m.unionFile;
+      $('stWhy').innerHTML = m.why ? esc(m.why) + '<span class="lk" data-setting role="button" tabindex="0">Change</span>' : ''; S.wholeFile = !!m.wholeFile;
+      // 6.1: on the toolbar - Use feature file never for a file joined entry by entry
+      $('keepT').hidden = !S.wholeFile; $('useF').hidden = !S.wholeFile || S.unionFile || S.unionKind === 'fallback';
       if (S.plain) {
         // both sides yours: editable, formatted, de-duplicated, saved each as a file
         L.updateOptions({ readOnly: false, domReadOnly: false });
@@ -1077,7 +1138,7 @@
       // code: one pane - your resolution, every change marked in it
       document.body.classList.toggle('single', !!(m.marks && m.marks.single));
       $('righthead').innerHTML = S.plain ? '<b>' + esc(m.labels.incoming || m.labels.merged || 'Right') + '</b> \u00b7 <span class="ok">editable</span>' + (S.headRight || '')
-        : '<b>' + esc(m.labels.merged || 'Your resolution') + '</b> \u00b7 ' + (m.marks && m.marks.git ? 'Copado\u2019s conflict file \u2013 git merged the rest \u00b7 ' : '') + '<span class="ok">editable</span>';
+        : '<b>' + esc(m.labels.merged || 'Your resolution') + '</b> \u00b7 ' + (m.marks && m.marks.git ? (S.unionKind ? 'joined entry by entry: the target kept, the feature added \u00b7 ' : 'Copado\u2019s conflict file \u2013 git merged the rest \u00b7 ') : S.unionJoined ? 'joined entry by entry: the target kept, the feature added \u00b7 ' : '') + '<span class="ok">editable</span>';
       S.language = m.language || 'xml';
       // JavaScript, HTML and CSS: Monaco's colours without its language services (they need a worker, and there is none here)
       const own = { javascript: 'vs/javascript-B_IYblwB', html: 'vs/html-BTio3wpy', css: 'vs/css-CaeNmE3S' }[S.language];
@@ -1141,7 +1202,10 @@
   function moreItems() {
     // a promotion's code: every conflict at once - one step, Ctrl+Z undoes it
     // a permission set or profile that did not join: never the feature's for all - the target's access would go
-    return (S.marks && S.marks.git && S.marks.rows.length ? [{ label: 'Accept all target', run: () => acceptAll('target') }].concat(S.unionKind === 'fallback' ? [] : [{ label: 'Accept all feature', run: () => acceptAll('feature') }]).concat([null]) : [])
+    // F2: one side whole - Keep target file, Use feature file - in place of Accept all; never the feature's for a file joined entry by entry
+    const whole = side => S.wholeFile ? () => { S.seq++; api.postMessage({ type: 'wholeFile', side, seq: S.seq }); } : () => acceptAll(side);
+    const offerWhole = S.wholeFile || (S.marks && S.marks.git && S.marks.rows.length);
+    return (offerWhole ? [{ label: 'Keep target file', run: whole('target') }].concat(S.unionFile || S.unionKind === 'fallback' ? [] : [{ label: 'Use feature file', run: whole('feature') }]).concat([null]) : [])
       .concat([{ label: 'Save diagnostics\u2026', run: () => api.postMessage({ type: 'diagnostics', text: R.getValue() }) }]).concat([{ label: 'Keyboard shortcuts', run: () => { $('help').hidden = false; } }])
       .concat([{ label: 'Copy merge report', run: () => api.postMessage({ type: 'report' }) }, null, { label: 'Discard this merge\u2026', bad: true, run: () => api.postMessage({ type: 'discard' }) }]);
   }
@@ -1160,11 +1224,27 @@
   $('saveClose').addEventListener('click', () => save(true));
   $('viewBtn').addEventListener('click', () => toggleMenu('viewMenu', 'viewBtn', viewItems));
   $('moreBtn').addEventListener('click', () => toggleMenu('moreMenu', 'moreBtn', moreItems));
+  // 6.2: every choice marked on the scroll bar - to choose in the warning colour, chosen in green
+  function markRuler(rows) {
+    try {
+      const css = getComputedStyle(document.body), col = (v, d) => (css.getPropertyValue(v) || '').trim() || d;
+      const warn = col('--vscode-editorWarning-foreground', '#cca700'), ok = col('--vscode-testing-iconPassed', '#73c991');
+      const lane = monaco.editor.OverviewRulerLane ? monaco.editor.OverviewRulerLane.Right : 4;
+      S.ruler = R.deltaDecorations(S.ruler || [], rows.map(r => ({ range: new monaco.Range(r.at + 1, 1, r.at + 1, 1), options: { overviewRuler: { color: r.needs ? warn : ok, position: lane } } })));
+    } catch (e) { /* the editor is not ready */ }
+  }
+  const sendWhole = side => { S.seq++; api.postMessage({ type: 'wholeFile', side, seq: S.seq }); };
+  $('keepT').addEventListener('click', () => sendWhole('target'));
+  $('useF').addEventListener('click', () => sendWhole('feature'));
   document.addEventListener('mousedown', e => { if (!e.target.closest('.mwrap')) closeMenus(); }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); }, true);
   $('next').addEventListener('click', () => go(1));
   $('prev').addEventListener('click', () => go(-1));
   $('prev').innerHTML = ICON.up; $('next').innerHTML = ICON.down; $('moreBtn').innerHTML = ICON.more;
+  $('keepT').innerHTML = CI(0xebfd) + '<span>Keep target file</span>';
+  // 6.5: why this file opened here, and the setting that says so
+  const why = $('stWhy');
+  why.addEventListener('click', ev => { if (ev.target.closest('[data-setting]')) api.postMessage({ type: 'openSetting' }); }); $('useF').innerHTML = CI(0xebfe) + '<span>Use feature file</span>';
   $('viewBtn').innerHTML = ICON.eye + '<span>View</span>' + ICON.chev;
   const saveLabel = t => { $('saveClose').innerHTML = ICON.check + '<span>' + esc(t) + '</span>'; };
   saveLabel('Save & Close');

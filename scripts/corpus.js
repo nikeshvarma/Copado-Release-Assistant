@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { anonymise } = require('../src/anonymise');
+const { anonymise } = require('../src/core/util/anonymise');
 
 const [cmd, ...files] = process.argv.slice(2);
 if (cmd !== 'add' || !files.length) { console.error('npm run corpus -- add <conflict file...>'); process.exit(1); }
