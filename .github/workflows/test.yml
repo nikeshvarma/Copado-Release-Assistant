@@ -44,6 +44,8 @@ jobs:
       # files earlier versions removed must not travel on: CI says which, and npm run tidy removes them
       - run: npm run tidy -- --check
       - run: npm run check
+      # 6.2: every name the code uses is defined - TypeScript's checker, names only
+      - run: npm install --no-save typescript@6.0.3 && node scripts/check-names.js
       - run: npm run package
       - run: npm run package:check
       - uses: actions/upload-artifact@v4

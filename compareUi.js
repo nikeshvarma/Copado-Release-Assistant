@@ -1,12 +1,12 @@
 'use strict';
 
 /**
- * The Compare tab: two branches of the connected repository, the files that differ between them grouped by
+ * Compare branches, under Tools,: two branches of the connected repository, the files that differ between them grouped by
  * metadata type, each opened in the merge editor - the To branch read-only, a copy of the From branch's file to
  * work on (Format and Order Metadata, Remove Duplicate Entries, Save as file). Nothing in git is changed.
  */
 const vscode = require('vscode');
-const CB = require('./src/compareBranches');
+const CB = require('./src/core/repo/compareBranches');
 
 const changed = new vscode.EventEmitter();
 let deps = null;

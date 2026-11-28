@@ -11,8 +11,9 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 // files earlier versions had and this one does not (scripts/removed.txt): left over in a clone, not this version's code
 const removed = new Set(fs.readFileSync(path.join(root, 'scripts', 'removed.txt'), 'utf8').split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#')));
 const leftovers = [...removed].filter(f => fs.existsSync(path.join(root, f)));
-const files = ['extension.js', 'release.js', 'promotionUi.js', 'releasePage.js', 'manualUi.js', 'compareUi.js', 'media/page.js', 'media/merge.js']
-  .concat(fs.readdirSync(path.join(root, 'src')).filter(f => f.endsWith('.js')).map(f => 'src/' + f)).filter(f => fs.existsSync(path.join(root, f)) && !removed.has(f));
+const files = ['extension.js', 'release.js', 'promotionUi.js', 'releasePage.js', 'manualUi.js', 'compareUi.js', 'setupUi.js', 'media/page.js', 'media/merge.js']
+  // src/ and every folder in it - core/<area>/, platform/
+  .concat((function walk(d) { return fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(d + '/' + e.name) : e.name.endsWith('.js') ? [d + '/' + e.name] : []); })('src')).filter(f => fs.existsSync(path.join(root, f)) && !removed.has(f));
 const all = files.map(f => [f, read(f)]);
 // the controls: a function nothing calls; one only exported; a module nothing requires
 all.push(['(planted)', 'function plantedNeverUsed() {}\n']);
@@ -35,10 +36,13 @@ for (const [f, src] of all) {
 // a module of src/ that no other file requires
 for (const [f] of all.filter(([f]) => f.startsWith('src/'))) {
   const name = path.basename(f, '.js');
-  const req = new RegExp("require\\(\\s*['\"](?:\\./|\\.\\./)?(?:src/)?" + name + "(?:\\.js)?['\"]\\s*\\)");
+  // required by its path - ./name, ../core/xml/name, ./src/platform/name - whatever the folders
+  const req = new RegExp("require\\(\\s*['\"](?:[\\w./-]*/)?" + name + "(?:\\.js)?['\"]\\s*\\)");
   // or started by its file name - a worker
   const byName = new RegExp("['\"]" + name + "\\.js['\"]");
-  if (!all.some(([g, t]) => g !== f && (req.test(t) || byName.test(t)))) found.push('unused module ' + f);
+  // or read by the build - scripts/manifest.js writes package.json from src/platform/
+  const scripts = fs.readdirSync(path.join(root, 'scripts')).filter(x => x.endsWith('.js')).map(x => read('scripts/' + x));
+  if (!all.some(([g, t]) => g !== f && (req.test(t) || byName.test(t))) && !scripts.some(t => byName.test(t))) found.push('unused module ' + f);
 }
 const controls = ['unused function (planted) plantedNeverUsed', 'unused function src/plantedExport.js plantedExported', 'unused module src/plantedModule.js'];
 const missed = controls.filter(c => !found.includes(c));

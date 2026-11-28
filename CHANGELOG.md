@@ -1,5 +1,251 @@
 # Changelog
 
+## 6.6.4
+
+- **Fixed: CI failed on files left over from before 5.11.** 5.11 moved the engine from `src/` into `src/core/`, `src/platform/` and `src/features/`, but `scripts/removed.txt` - the list `npm run tidy` works from - named only one of the 48 files moved. A clone that took the new version by copying it over kept the old `src/*.js`; `npm run tidy -- --check` did not name them, and the names check and the wording test then read the old code. The list now names every file any earlier version had and this one does not.
+- **A left-over file is said as that**: `npm run check` fails on a module straight under `src/` - *left over from before 5.11 … run npm run tidy and commit the result* - and the names check and the wording test leave files on the removed list to the tidy check instead of reporting their old code.
+
+## 6.6.3
+
+Everything said as it is now.
+
+- **README** rewritten where it described the extension before 6.4: the promotion's page (the strip, the chips, the boxes, the keyboard, one row of actions with Resolve first, Details always shown), the merge editor (which files open where and why, one choice per element, one colour each, removals with their reason, the toolbar's Keep target file and Use feature file), uploads (five at a time, compressed, checked by name and size), the pre-check's error tables, the Tools tab, the settings, the checks and the licences.
+- **Every README picture** is the current interface - each in a 256-colour palette, 2.6 MB of pictures down to 1 MB with no visible difference: the merge editor on a Lightning page, a joined permission set, Apex; the promotion's page; Components; the pre-check running, passed with your changes, and failed; the upload dialog; Merge files, Compare files, Compare branches; Set up.
+- **The merge editor outside a conflict**, as everywhere since 6.5: lines only your resolution has are green, lines both have differently blue - they were left uncoloured in a promotion's file. With no conflict left, the toolbar says *No conflicts*, not *No changes*.
+- **Dead code removed**: 49 style rules nothing uses any more - the old status box, the old error list, the deployment and job views, the stage timeline, and icon rules for icons the page no longer draws.
+- **Docs and tests** speak of the extension as it is: the Rule book's colours, tabs and toolbar; *How resolution works*' rows and Tools; test names that still said *Manual tab*, *Compare tab* or *one file at a time*. The test that no shipped text speaks of what is gone now also catches *status pill*, *View › Layout*, *What you are choosing between* and *Resolve in editor*.
+
+## 6.6.2
+
+- **Fixed: a profile with special characters failed the pre-check** - *An object '[A] S&P System Administrator' of type Profile was named in package.xml, but was not found in zipped directory*. The repository holds it as `%5BA%5D S%26P System Administrator.profile-meta.xml` (a tool that encodes more than the Salesforce CLI does); the CLI read that file as a profile named "%5BA%5D S%26P System Administrator", so the package.xml's "[A] S&P System Administrator" found nothing to deploy. The pre-check's workspace now names each such file as the CLI itself does - `[A] S&P System Administrator.profile-meta.xml`, only what no file system takes (`/ \ : * ? " < > |` and `%`) left encoded - and the Output panel lists every file renamed. The repository is never changed.
+- The pre-check's list names such a file as its component is named - *[A] S&P System Administrator* - the file's own name in its tooltip.
+
+## 6.6.1
+
+- **Fixed: "its resolution changed in Copado since you started editing it" when nobody had.** *Edit again* took the resolution's fingerprint as read directly from Salesforce; the upload compared it with the file as read at that moment - through the Salesforce CLI, once direct requests had stopped, and the CLI's output ends differently. Now the text is compared, line endings set aside, and only when Copado's record was written since you started (its LastModifiedDate). A real change in Copado is still refused - and says who changed it and when.
+- **Fixed: uploads when the org is reached only through the CLI.** They went direct regardless, and would fail where direct requests cannot reach the org; they now go through the CLI as base64 JSON for as long as direct requests are off.
+- **A name lookup that fails once no longer ends direct requests for the session.** It is tried twice more first (VPN and DNS hiccups); after a switch to the CLI, direct requests are tried again every five minutes. The message says what *ENOTFOUND* means: the name did not resolve - VPN, DNS, or a corporate proxy.
+
+## 6.6.0
+
+The file panel, each thing said once.
+
+- **One row of actions, the main one first, in the primary style**: **Resolve** for a file that needs you (with *Upload this file* beside it when it would upload as it is), **Upload this file** for one that is ready, *Edit again*, *Open the file* or *Open in Copado* where those are what is left - then Keep target file, Use feature file, Compare sides, Copy resolution, Reset.
+- **Removed, said elsewhere already**: *What you are choosing between* (the choices are made in the merge editor, where they are); the box repeating the file's note (*6 blocks to resolve*) and the line under it; the row repeating the story, the count of conflicts and when it was fetched - the title, the list and the page's header say them; the footer's counts - the header's strip says them, the footer keeps only what is held back, and its actions.
+- **Details always shown**, no longer folded - and *From* says where the resolution started: Copado's conflict file, Copado's file one choice per element, or the branches.
+- **From the branches**, when no story could be compared, says so in one line - *no story could be compared, the Output panel says why; Copado's conflict files are shown* - instead of counting nothing.
+
+## 6.5.0
+
+The merge editor, consistent.
+
+- **One colour each, VS Code's own diff colours** - so they follow your theme and high contrast: **red** removed, whatever the reason; **green** added; **blue** changed or moved; **amber** a conflict still to choose. Orange and purple are gone; the counts on the toolbar, the left edge of each pane and the scroll bar use the same colours.
+- **A removal looks the same everywhere.** In two or three panels its lines are red on the left with a red gap beside them on the right, its reason on the row - *Removed*, *Duplicate*, *Removed by the feature* - never a struck-through copy next to the lines themselves. In one panel, where there is no left side, the lines are struck through in place. A duplicate taken out is red too, as every removal.
+- **No red without a reason.** In a promotion's file, lines the target has and your resolution not at that place have a row: *Moved - now at line N* in blue when the same entry is further on (git's line-by-line slicing of an entry is undone first), *Removed* in red otherwise. The toolbar counts them - *2 duplicates removed*, *1 moved* - instead of *no conflicts*.
+- **The setting says where each file opens**, and the merge editor says why it opened there - *Opened here: the setting is "Merge editor for all metadata"* - with *Change* opening the setting. Its values: *Merge editor for permission sets, profiles, labels, translations* (the default), *Merge editor for all metadata*, *Merge editor for everything*, and new, **VS Code's own editor for everything** - permission sets and profiles too, said once when one opens there: without the entry-by-entry join and without the protection against removing the target's access.
+- **A joined permission set is named for what it is** - *joined entry by entry: the target kept, the feature added* - not *Copado's conflict file*.
+- **Removed: the Choices list** and the **Two panels / Three panels** buttons on the toolbar; the panels are chosen under **View**, as before 6.4. The scroll bar still marks every choice.
+
+## 6.4.1
+
+- **Fixed: a layout showed "Resolved" choices nobody made, and its lines out of place.** 6.4's one-choice-per-element cut could put two blocks side by side - an entry the target has and the feature changed came out as one block taking it out and one putting the new one in - and the merge editor took the first of two such blocks as already resolved. It also wrote nested entries at a new indent. Now entries side by side are one choice, as git makes them; every entry keeps its own lines and indentation; and the cut is used only when taking every choice the target's way gives the target's file back line for line, and when it leaves less to read than Copado's blocks did.
+- **Fixed: the Output panel said "The two files already describe the same metadata"** for every merge that starts from Copado's file - that report is not worked out for it. It now says what the merge holds: the conflicts to resolve, the entries joined, the target's duplicates taken out.
+- **A permission set the feature adds nothing to** - only a duplicate of the target's taken out - says so: *nothing from the feature the target lacks - 1 duplicate entry of the target taken out*, never *the feature added*.
+- **Engine 2:** a file the branches merge cleanly opens with that merge as it is, the two branches beside it - not joined again over the branches' files.
+
+## 6.4.0
+
+Conflicts, shown better - and found without Copado's merge, if you choose.
+
+- **Engine 1, Copado's files (the default): one choice per element.** Where Copado's file holds one block of many entries - a layout's sections, a flow's elements, a Lightning page's components, an object's fields - its two sides are merged again element by element, matched by each type's own keys: each entry that differs is its own choice, an entry both sides have the same is no choice at all. With the common ancestor when Copado's file carries one (`|||||||`). Used only when it cuts finer than Copado did, and only when taking every choice the target's way gives the target's side back exactly, and the feature's way the feature's entries - otherwise Copado's file as it is. Copado's conflict wins: where the ancestor would settle every block, Copado's blocks stay.
+- **Engine 2, the branches (`cmr.merge.engine` = `branches`): our own merge, no merge of Copado's.** For each story of the promotion, in Copado's order (by its number), only the files its commits hold - the components the story committed, where its branch changed them since it left the destination's branch. Each is merged three ways from the repository - the common ancestor of the two branches, the destination branch (with the earlier stories' merges), the story's branch: XML element by element by the metadata's keys, field by field inside an entry both changed; code line by line, as git's diff3. Copado's conflict still wins: a file Copado holds in conflict stays yours to decide, the branches' merge offered on it - its choices, or a merge to check and accept; a file both changed that Copado merged without a conflict is named on the Files tab, since nothing of it can be uploaded to Copado. Azure DevOps, GitHub, GitLab and Bitbucket: the common ancestor from each one's own merge-base answer.
+- **Two panels or three, on the merge editor's toolbar**: the target beside your resolution, or both branches' sides beside it - remembered, as before.
+- **Our own three-way merge** (`src/core/merge/threeWay.js`), with node-diff3 3.2.1 (MIT) for lines, kept in `src/vendor/` with its licence.
+
+## 6.3.2
+
+- **Fixed: the branch list in Compare branches was cut off** after two or three branches in a short window, with a second scroll bar beside it: since 6.2 the tool sits in a panel that scrolls, and the list was drawn inside it. The list is now placed over the page - below its box, or above it when there is more room there - as tall as the window allows, and follows its box when the page scrolls. The tool's page fills the space beside the tool list, with one scroll bar.
+- **Fixed: choosing a branch left the list open** when it was the branch already chosen - since 6.2 the extension sends nothing when nothing changed, and the list waited for it. It closes at once now, by click or by Enter.
+
+## 6.3.1
+
+Nothing left of what was removed - no code, no words.
+
+- **Dead code removed**: `src/core/copado/selective.js` (the story report's file-name reader - the report went with the story journey in 5.10), the view of Copado's deployment errors (the Deploy Check panel's last piece, never called since 5.10), and every name declared and never used - found by TypeScript across the extension, the page and the merge editor - in `extension.js`, `release.js`, `releasePage.js`, `media/page.js`, `media/merge.js`, `copadoInspect.js`, `promotionWork.js` and `mergeAlign.js`. The track of a promotion with no conflicts no longer carries the deployment it once followed.
+- **Fixed: two buttons ran a command removed in 5.10** - *Validate now* after a package.xml, and Validate on the Merge files tool - and would have failed with *command not found*. Both are gone.
+- **Old words replaced**: uploads no longer say *read back and identical* - they say what is checked, a file's name and size in Copado; *Deploy checks* on a merged result are *checks*; the Manual, Merge, Compare, Branches and Promotions tabs are named as they are now - Promotion, and Merge files, Compare files and Compare branches under Tools - in messages, the README and the docs; the README no longer asks for git, which nothing uses since branch conflicts went.
+- **Kept that way**: `scripts/check-names.js`, run in CI, now also fails on a name declared and never used; a test fails when anything that ships speaks of read-backs, Deploy Check, branch conflicts, the old tabs, removed commands or a deployment followed here.
+- **Tests**: the 3.x tests are three files, sharing `helpers3.js`, in place of one of 3,900 lines.
+
+## 6.3.0
+
+- **The page patched in place**: a new state no longer replaces the whole page - only what differs is changed. The file list keeps its scroll, the box you type in keeps its text and caret, an open *Details* stays open, and a large promotion redraws faster.
+- **A pre-check's errors in their own file**: past fifty, they are written once to `precheck-errors.json` when the pre-check gives them, not again with every file you resolve; `promotion.json` keeps how many and where, and reading it gives them back. *Show more* in an error table adds fifty at a time.
+- **High contrast**: every box takes the theme's contrast border, every chosen tab, chip, file or tool its active border, buttons their outline - on the page, in the side bar and in the merge editor's choices.
+- **Smaller files, one feature each**: package.xml (`src/features/packageXml.js`) out of `release.js`; the working files (`src/features/storage.js`) out of `extension.js`; the side bar's state (`src/features/sideState.js`) out of `promotionUi.js`; the Compare branches tool (`media/page-compare.js`) out of `media/page.js`. The names check found the two helpers a moved module had lost before any test ran.
+- **Tests**: errors on disk; the moved features made on their own; in a browser, the page patched in place - a redraw keeps the scroll and what you type - the keyboard in the file list, the selection bar, and the Tools tab with every tool.
+
+## 6.2.0
+
+- **Tools, one tab**: the page has two tabs - **Promotion** and **Tools**. Tools lists Merge files, Compare files, Compare branches and package.xml from a commit, each with what it is for.
+- **The upload dialog**: a long upload lists what goes up by type, one line each, opened on request. **Fixed**: it still said everything is read back byte for byte - since 6.0 it is not; it says now that each file is sent compressed and every file's name and size are checked in one query at the end.
+- **Several files at once**: the selection bar has **Mark ready** beside Use feature and Keep target - files with a conflict left are named, not marked.
+- **Keyboard**: in the file list, Up and Down move through the files, Space selects one, Enter opens it.
+- **Merge editor**: every choice is marked on the scroll bar - to choose in the warning colour, chosen in green - and the choices list puts first where the feature takes lines out, then where both changed the same lines.
+- **Side bar, Connections**: the Salesforce CLI's version (or that it was not found), how many environments are matched to a login, and the working files - with **Forget token**, **Connect** and **Clean** beside them. Remove Repository Token and Clean Working Files leave the Command Palette.
+- **The page is sent only what changed**: each part of its state - the promotion, the tools, set up - goes again only when it is not the same, and nothing at all when nothing changed.
+- **Windows**: when `sf.cmd` does nothing but start the CLI's own `node.exe` with its script, the extension starts them directly - no `cmd.exe`, so a path with `%`, `!` or `&` reaches the CLI as it is. A launcher that does anything more (an update folder it may switch to) is left to `cmd.exe` as before.
+- **The deploy ID**: when the CLI's printed words no longer show it, after a run that did deploy, it comes from the CLI's own record of its latest deployment - so Cancel and the result still work.
+- **Checks**: `scripts/check-names.js` - TypeScript's checker, asked only whether every name the code uses is defined - runs in CI. Budgets in the tests: a permission set of 100,000 lines a side joined in under 15 seconds, a promotion of 200 conflict files fetched and worked out in under 20.
+- **Structure**: the many-file actions and a file's choices moved to `src/features/fileActions.js`, tested on their own.
+- **README**: its pictures are the 6.x interface.
+
+## 6.1.1
+
+- **The file panel, as designed**: under the path, the story, how many conflicts and when it was fetched; the actions; what happened in one line under them, no card of its own. **What you are choosing between** shows each conflict as **two versions side by side** - the target's and the feature's, a few lines of each, named as Copado's file names them - with what it is about above them, and a warning colour where the feature takes access away. Read when you choose the file, never for every file of the promotion; eight shown, the rest on request. **Details** fold to one line.
+- **The merge editor's choices**: **Choices** on the toolbar opens a list beside the panes of every conflict in the file - *To choose* first, then *Chosen* with what was chosen - filtered as you type; a click goes to it. The toolbar says how many are left.
+- Table headings in sentence case, as the error tables.
+- **Fixed**: two of 6.1's new styles had names the page already used elsewhere, which pulled a choice's two sides out of line; they have names of their own.
+
+## 6.1.0
+
+The promotion page rebuilt for promotions of 200 components and hundreds of errors.
+
+- **The header**: the promotion's name and Copado's status; where it goes, its stories (two named, *and N more*), the destination's login, when it was fetched; then **the strip** - every conflict file a share of one bar, by state - with its legend, and the **Files, Components and Pre-check tabs under it**, each with its count or the pre-check's result. The five-step track stays only for a promotion with no conflict files.
+- **Files**: filter chips with their counts - all, to resolve, ready, uploaded, resolve in Copado. Only *To resolve* opens by itself (and whichever group holds the file on the right); the others fold to one line. A type with more than six files shows five and *N more*. Each row has a box: select files - or *select all* in a group - and a bar offers **Use feature** and **Keep target** for all of them, with one question naming what each loses (permission sets, profiles, labels and translations skipped for Use feature, and named). The pill on every row is gone; a row says *Suggested*, *Duplicates* or *Error* only when it adds something, and its count of conflicts sits at the right.
+- **Pre-check**: the errors as **tables that fold**, above the run's steps and log - grouped by **cause**, **component** or **type**, filtered as you type, *Expand all* and *Collapse all*. Each table has Component, Type, Problem, Line and From, five rows and *Show N more*; a cause's table says what to do about it; a resolution's error opens the file. With a few errors every table is open; with many, the largest is.
+- **Components**: long type groups show eight rows and *Show N more*; *Expand all* and *Collapse all*.
+- **Upload, as it goes**: a bar over the files - *Uploading 15 of 30*, megabytes sent of the total, the files going now - and each file refused, with its reason, as it happens.
+- **Merge editor**: **Keep target file** and **Use feature file** on the toolbar, beside View - Use feature file never for a file joined entry by entry. A file over 5,000 lines opens with its identical runs folded, until you choose otherwise.
+- **Icons**: Keep target file and Use feature file are the left and right arrows everywhere - the page, the bulk bar, the merge editor - as the panes are.
+- **Fixed (6.0.2)**: the page's few styling hints were attributes the Set up tab also listens to - a click on one could be taken for a Set up action. They have their own attribute now.
+
+## 6.0.2
+
+- **Fixed: the side bar's progress strip did not show**, and the page's few inline colours and spacings (a check's red or green, the footer's dots) were dropped: the views' content policy refuses inline styles. The policy stays as strict as it was; the strip is sized by script and the page's styles are in its stylesheet.
+- **Fixed: a file resolved in Copado meanwhile was listed under *Resolve in Copado* in the side bar** - it is done, and is under *Uploaded*, as on the page. *Resolve in Copado* is for files that are neither code nor XML.
+- The side bar's Promotion view shows Copado's own status (*Merge Conflict*), as the page does.
+
+## 6.0.1
+
+A testing round on 6.0.
+
+- **Fixed: an org that took a multipart upload's bytes but not its name would have failed every later upload of the session.** The first multipart upload of a session is now looked at once - one query for its name and size; if Copado did not keep it as sent, that file is sent again as compressed base64 JSON, and every later one too.
+- **The side bar is drawn again once changes settle** (150 ms), not on every change - a pre-check's log changes the promotion many times a second - and recent promotions are read again at most every 10 seconds, so a large promotion's file is not parsed on every change.
+- **Tests:** the side bar driven through a stand-in VS Code - its views, inline actions, badge, status bar and Promotion view; the side bar's state against the page's for a real promotion; Use feature file, Keep target file and Reset through the page's actions; Format and Order Metadata on both sides of a comparison, in the browser; the multipart probe. The page rendered with real states in a browser: no *undefined* left, every icon a codicon. A TypeScript pass over every file found no undefined names.
+
+## 6.0.0
+
+- **A side bar that does the work.** The **Copado** side bar now has the open promotion in a few lines - its progress strip, *Resolve next*, *Pre-check* and *Upload* - and, under it, its **Files** by state and type, each with *Resolve in editor*, *Use feature file* and *Keep target file* beside it; the **Pre-check**'s last result by cause; **Recent promotions**; the **Tools** (merge or compare two files, compare branches, package.xml from a commit, format this file); and the **Connections** (Copado org, repository, CLI). A status bar item and the side bar's badge count what is left to resolve. Upload opens the page's checklist - it is never skipped.
+- **One icon set, one type scale.** Codicons - the font VS Code itself uses, shipped as `media/codicon.ttf` - in the side bar, the page and the merge editor, in place of three sets of drawn icons; drawn by CSS, so they are never in text you copy. Six icons the page asked for and did not have (a package, a report, a key, back, a rocket, a chevron) no longer show as *undefined*. The page's text in five sizes - 11, 12, 13, 15 and 20 px - where it used fifteen. The tabs say what they do: Promotion, Merge files, Compare files, Compare branches.
+- **Downloads by Salesforce's limits.** Salesforce sets no limit on requests that finish within 20 seconds and caps an org at 25 longer ones, shared with Copado and every other integration: conflict files now come **10 at a time** by default (`cmr.download.parallel`, up to 20), asked for compressed - gzip, deflate or Brotli.
+- **Uploads, faster.** Each resolution goes up as Salesforce advises for blobs - multipart, the bytes as they are rather than base64 (a third smaller) - and gzip-compressed on the wire (`Content-Encoding`), which the REST API decompresses before processing: an XML file is a tenth of its size. Should an org refuse that form, the next is tried and kept for the session - multipart, then base64 JSON compressed, then plain. **Five at a time** by default (`cmr.upload.parallel`, up to 10 - well under the 25 long-running requests).
+- **No read-back.** An upload no longer downloads each file again to compare it: one query before the upload checks every file's attachment, and one after checks every file's name and size - four requests a file before, one now. A file whose size does not match goes back to you, its reason said.
+- **The machine's resources for large joins.** As many worker threads as there are cores to spare - all but one, which VS Code keeps - up to eight, each with a fair share of the memory (1 to 4 GB); while they work, the process asks the system for a higher priority, and gives it back after (where the system allows it).
+
+## 5.11.0
+
+The second beta of 6.0: the new structure. Nothing you see changes.
+
+- **The engine in folders by what it does.** `src/core/` holds everything that is plain Node - `xml/`, `metadata/`, `merge/`, `copado/`, `repo/`, `sf/`, `net/`, `util/` - 47 modules, none of which requires VS Code; `npm run check` now fails if one does (`scripts/check-layout.js`). `src/platform/` holds the one source for package.json; `src/features/` holds features in their own module. CONTRIBUTING.md has the map.
+- **Commands and menus from one place too.** `src/platform/commands.js` beside `settings.js`: `npm run manifest` writes package.json's settings, commands and menus, and `npm run check` fails when they differ.
+- **The repository is its own module** (`src/features/repository.js`): its address, its token by repository, connecting and forgetting it - the first feature out of `release.js`.
+- **Re-create promotion branch** is unticked once Copado has validated: checked when the promotion opens - from this machine too - and on Refresh. Since 5.10 nothing follows Copado's deployment in the background.
+- **Tests:** the promotion branch, end to end, is tested again - address from Copado, token only, check-only, recorded, in its own workspace, the project never touched.
+
+## 5.10.0
+
+The first beta of 6.0 - the first step: what is no longer needed goes, the settings come down from 70 to 21, and they are declared in one place. Nothing that stays looks or works differently.
+
+- **Removed: the standalone Validate Deployment Against an Org** — its six commands and the Deploy Check view. The pre-check validates exactly what a promotion deploys, and still suggests fixes; Validate promotion branch stays.
+- **Removed: Branch Conflicts with local git** — its three commands and its view. *Compare two branches* does the same from the connected repository, with nothing checked out.
+- **Removed: guardrails** — `copado-policy.json`, Create Team Policy File and the five `cmr.guard.*` settings. The warning before validating against an org that is not a sandbox stays (`cmr.validate.warnOnProduction`).
+- **Removed: Find Duplicate Entries, Show Section Order, Write Recommended Settings to Workspace** — duplicates are underlined as you type; Format and Order Metadata and Remove Duplicate Entries stay.
+- **Removed: following Copado's deployment and the Activity tab.** The promotion page has Files, Components and Pre-check. Copado's jobs are still read once, so *Re-create promotion branch* is unticked once Copado has validated.
+- **Settings: 70 to 21.** What was removed is built in as its default was. Merged: `cmr.merge.customEditor` and `cmr.merge.codeIn` are `cmr.merge.editor`; `cmr.diagnostics.enable` and `cmr.rules.enable` are `cmr.checks.enable`; `cmr.promotion.keepDays` is `cmr.storage.keepDays` (30 days). Renamed: `cmr.validate.testLevel` is `cmr.precheck.testLevel`. What you set under an old name is read until you set the new one. View › Layout and Hide identical are remembered, not settings.
+- **One list of settings** — `src/settings.js`. `npm run manifest` writes package.json's settings from it, and `npm run check` fails when the two differ.
+- Commands: 25 to 11.
+
+## 5.9.0
+
+- **Permission sets, profiles, labels and translations: both sides in Salesforce's order first (F3).** When the file is split into the target's and the feature's versions, each — and the common ancestor, when Copado's file has one — is put in Salesforce's order before anything is compared. Two versions that differ only in order have no conflict at all, and are ready at once (F1). An entry only the feature has goes in its place among its kind, not at the end of them. The panes show the sorted sides, so they line up entry by entry; the Merge tab sorts its two versions the same way. The uploaded resolution is in Salesforce's order — what `sf project retrieve` writes — so a file never sorted before shows reordering the first time.
+- **Fixed: a profile could get two layouts for one record type (B1).** A layout assignment is matched by its record type (or, without one, by its object), not by layout and record type together. A feature giving a record type another layout is a choice — or the feature's, when the common ancestor shows only the feature changed it. A new check, `layoutAssignment.oneLayoutPerRecordType`, names two assignments for one record type.
+- **Fixed: what the feature took out was kept without a word (B2).** When the common ancestor has an entry the target still has and the feature took out, it is a choice — Keep or Remove — said as *the feature took it out*, never kept silently. Without the ancestor it cannot be known, and the target's is kept as before.
+- **Changed in Copado since it was fetched? (B10)** A promotion opened from this machine asks Copado two cheap questions in the background — its conflict files' count and newest change, and its stories — and says what changed, with Refresh. Nothing waits on it.
+- **The pre-check names what more than one story changed (B7).** A component two stories changed without a conflict is read from one story's branch; the run now says which one, and which other stories' changes to it are not in the check.
+- **Merge editor:** Format and Order Metadata on a file joined entry by entry says both sides were put in Salesforce's order when it opened. Copies of an entry taken out side by side are one row again, now that sorting puts them next to the copy kept.
+- The rules version is 8: files untouched since 5.8 are worked out again on Refresh, with sorted sides.
+
+## 5.8.0
+
+- **The same as the target is ready, not a review (F1).** A file whose every conflict is the target's own lines — both sides the same, or only the target changed it since the common ancestor — and a permission set, profile, labels or translations file whose join adds nothing to the target, goes straight to *Ready to upload*, noted *the same as the target*, whatever `cmr.promotion.autoResolve` says. Never when the common ancestor shows the feature took out something the target still has: that is a choice.
+- **Keep target file and Use feature file (F2)**, in place of Accept all target and Accept all feature: one side of Copado's conflict file whole — what its Promotion or Feature pane shows; git's merge outside the conflicts stays, inside them that side wins. On the file's panel and in the merge editor's ⋯ menu, asked first, naming each conflict the other side loses and how many lines. Use feature file is never offered for permission sets, profiles, muting permission sets, labels or translations. Reset puts Copado's file back.
+- **Format and Order Metadata and Remove Duplicate Entries say where they apply (F5).** Comparing two files, each applies to both sides at once — one note for the two, Ctrl+Z on each side. Merging, the menu says *your resolution*. In VS Code's editor, a file still holding conflict markers says so and offers the Release Assistant, instead of only refusing.
+- **Built for big promotions.** Conflict files over 256 KB are joined in worker threads (up to four, each with a memory limit), so a 100,000-line profile never holds VS Code up. Every validation error is kept — before, only the first 200 component errors and 100 test failures reached the page. Downloads ask for gzip. A busy org (429, 500, 502, 503, 504) is asked again up to three times after a pause; a refusal never is.
+- **Fixed: a path in a Copado attachment's name could write outside the promotion's folder (B8).** Every path is checked — no `..`, no absolute path, no drive letter; such a conflict file is skipped and named in the activity.
+- **Fixed: on Windows, Cancel and the 5-minute limit left the Salesforce CLI running (B6)** — only `cmd.exe` was stopped. The whole process tree is ended now. Cancelling a validation also cancels its check-only deployment in the org (`sf project deploy cancel`), which kept the org's deploy queue busy. `sf api request` and `sf org open` have the same limit and Cancel as every other command.
+- **Fixed: a validation started while a pre-check ran took over the pre-check's result (B3).** One validation at a time; a second one is told to wait.
+- **Fixed: two repositories on one host shared a token (B9).** Tokens are kept by repository; one stored before is moved over the first time it is read.
+- **Fixed: an error from Salesforce — a field the org lacks — switched every later request of the session to the slower CLI**, as if the network had failed.
+- **Fixed: a conflict file opened in VS Code's editor showed a warning on every marker naming a command that no longer exists (B4).**
+- **Fixed: `&#128512;` and other characters above U+FFFF were read as a different character (B5).**
+- **Safer redirects and session ids (B11):** a redirect from https to plain http carries no token; the merge editor's script nonce comes from the system's random source; a scratch org is never taken for production.
+- The rules version is 7: files untouched since an older version are worked out again on Refresh.
+
+## 5.7.1
+
+- **The pre-check's run comes first again**, as before 5.7.0 - its steps, what it borrowed, what is left to commit, its log. The one-line progress bar is gone. Below the run: what to carry over after a pass, then **what the pre-check validates, folded to one line** - its totals and its actions - opened with its chevron or its heading.
+- **Icons, text and buttons as the other cards**: the list's and the carry-over card's buttons are the same buttons, with icons, as *Borrowed from…* and *To commit to a story*; its heading the same size and weight.
+- **Fixed: Copado: Set Up Release Assistant did not open Set up** once setup was done - the page opened on whatever tab it was on: the command that opens the page dropped the tab it was asked for. It passes it on now; a test opens Set up through the command.
+
+## 5.7.0
+
+- **A promotion fetched before opens from your machine (D26)** - no call to Copado; **Refresh** asks Copado again. An upload still checks each file's attachment in Copado first.
+- **The pre-check gets ready far faster.** What Copado said for it - the promotion's changes, its stories and their branches, the logins - is kept until Refresh, not asked for every run. The repository's files are kept by branch and commit: while a branch is at the commit they were read at, none is read again - one request asks the branch's commit; when it has moved, one listing of the branch says where each file is, so no request goes to a path that is not there. Before, every run read every committed component from the repository again, trying each possible path in turn - several hundred requests for a large promotion.
+- **The pre-check while it runs is one line, as drawn** - what it is doing and how far, with a progress bar, **Cancel**, and the log on request - the resolutions one line under it, then the list of what it validates. Before, the run's steps, every resolution and the whole log came first.
+- **Smaller savings**: a large permission set is joined once a session - opening it again does not join it again; the Components tab keeps what Copado said until Refresh. The upload's byte-for-byte read-back is kept: Salesforce gives an attachment no checksum, so its size alone would not prove what arrived.
+
+## 5.6.1
+
+- **Fixed: Add components said the source org "does not have" components it does have.** The borrow retrieves into a scratch project inside your project (`.copado/…/borrowed`), which had no `.forceignore` of its own - so the Salesforce CLI used your project's, judged each retrieved file by a path through `.copado`, a dot-folder, and skipped every one: the retrieve said it worked, nothing arrived. The scratch project now has its own, as the pre-check's workspace always has. Should the CLI ever say it retrieved files and none arrive, that is what the message says - never that the org does not have them. The tests' stand-in CLI skips files the same way, so this is caught should it ever come back.
+
+## 5.6.0
+
+- **Fixed: Add components failed with `MissingPackageDirectoryError`.** Borrowing retrieves into a scratch project whose `sfdx-project.json` names your package folder, but never made the folder - and newer Salesforce CLI versions refuse a project whose package folder does not exist. It is made now, as is every package folder the pre-check's own workspace names. The tests' stand-in CLI refuses such a project as the real one does, so this is caught should it ever come back.
+- **The Pre-check tab's list, easier to work with (D24).** Filtered **by type** - each with its count, inside objects too: fields, validation rules, record types, list views - beside the search and the origin filter, all together; grouped under each type, each heading foldable. It sits right under the run's line, during and after a run; the resolutions there are one line - *21 resolutions · what you uploaded · show* - since the list already has them. Files left out are still listed one by one.
+
+## 5.5.0
+
+- **What the pre-check validates is yours to change (D24).** The Pre-check tab lists every file it validates - from the stories' commits, your resolutions, and your own changes. **Add a file** from anywhere, **edit** or **remove** any of them (left out of the validation only), and run again: your changes are kept with the promotion and applied on top every run - never lost when the files are fetched again - and **Undo** puts a file back as the commits have it. **Get the files** fills the list without validating. After a run that passed, the page sums up what you added, edited and removed, and carries it over: **Save the files to a folder…** at their project paths, ready to recommit in Copado; **Open as package.xml**; **Copy the removed list**; a changes report. A resolution edited here is the Files tab's own, uploaded from there.
+- **Fixed: labels, email templates, groups and notification types were reported "not on the branch" (D25)** though they were there - the pre-check had no path for those types. It now finds them by their own files, and queues, reports, dashboards, named credentials, remote sites, sites and value sets too; a labels file is written with only the labels the commits list. A type it still cannot read is said as that - *a type the pre-check cannot read yet* - never as missing from the branch.
+
+## 5.4.0
+
+- **The Merge tab (D20).** Two versions of a permission set, profile, muting permission set, labels or translations - chosen, dropped or pasted - joined **entry by entry, as a promotion's file is**: nothing of the target removed, the feature's added, what grants less yours to choose. The result is saved where you choose; the two versions are never changed. The tabs are now **Promotions · Merge · Compare · Branches** - *Compare* is the former Manual tab (two versions side by side), *Branches* the former Compare tab (two branches).
+- **Set up (D21).** Five steps, each in words, with the command to copy and a live check: the Salesforce CLI and its version, the Copado org, each Copado environment matched to a CLI login, the repository's token, and a company proxy or certificate. It opens by itself the first time - no Copado org set - and from **⋯ › Set up…** or **Copado: Set Up Release Assistant** at any time.
+- **Fixed: the pre-check read far more than the promotion changed (D23).** An object in the stories' commits brought its whole `objects/<Name>/` folder - every field, record type, list view. Now only what the commits list is read - each component's own files, an object its own file - with your resolutions on top. *Getting the files the commits changed* has **Cancel**.
+- **Every file action shown (D5).** Compare sides, Copy resolution, Accept without opening and Reset to Copado's file are buttons beside the main action - none behind a menu.
+- **The files column resizes (D22)**: drag its edge; the width is remembered.
+
+## 5.3.0
+
+- **Only the union types open in the custom editor, by default (D18).** Permission sets, profiles, muting permission sets, labels and translations - joined entry by entry - open in the custom merge editor; code, flows, layouts, Lightning pages and objects open in **VS Code's own editor**, on Copado's conflict file: Accept Current / Incoming / Both on each block, then save - the file moves to *Ready*. Their panel says **Open in VS Code**. `cmr.merge.customEditor` = `allFiles` opens every file in the custom editor, as before. A file still holding a conflict is never uploaded, whichever editor resolved it.
+- **Upload all sends one file at a time, by default (D19)**, so large files never go up together - before, every file went up at once. `cmr.upload.atOnce` sets how many, up to 5. Each file is still read back and saved as uploaded as it goes, and Undo still puts the whole upload back as one step.
+
+## 5.2.0
+
+- **Upload one file at a time (D16).** A ready file's panel has **Upload this file**, with **Review in editor** beside it: the same dialog and checks as *Upload all*, for that one file - the access it takes away, its duplicates - and what is left after it. The promotion's status is offered only when it is the last one; the page sends the status only where the dialog offered it. Undo puts back the last upload, whichever it was.
+- **Files under their type (D4).** Inside *To resolve*, *Ready to upload*, *Uploaded* and *Resolve in Copado*, files are listed under *Apex*, *Lightning web components*, *Aura components*, *Visualforce*, *Flows*, *Lightning pages*, *Layouts*, *Objects and fields*, *Permission sets*, *Profiles*, *Labels and translations*, then the rest - each heading with a count, collapsible, and remembered.
+- **Fixed: "Still busy with saving to Copado" that never went away, and that Cancel could not clear (D17).** After an upload, the extension waited for its result notification - *N uploaded … Open in Copado* - to be answered; closed, or left in the notification list, it never was, and the page stayed busy. The result is now shown without waiting. *Still busy with …* → **Cancel it** stops what the action waits on - or, nothing to stop, frees the page. A test fails the build should any action wait on a notification again.
+
+## 5.1.4
+
+- **Fixed: a permission set's two panels could set the target's lines beside the wrong place** - the target's entry far from its own conflict, and stretches that had only moved painted red as removed. The panels were lined up by comparing lines, and in a permission set most entries start with the same lines, so one entry's first lines were paired with the next's. A joined file is now lined up from how the join built it, entry by entry - checked against the result line by line, and lined up as before should the check fail; once you edit, only your text is compared with the join's.
+- **Copies taken out side by side are one row**: *Duplicate · 3 copies taken out*, with **Keep all** - not a row each, stacked at one place. Their lines on the target's side are grey, as copies taken out, never red.
+- **B2.5: the same but for spacing is the same.** A value that differs only in spaces or line breaks - a description whose closing tag is on its own line - keeps the target's version, instead of the feature's formatting.
+- **Nothing waits for ever.** Every long action's notification has **Cancel**, and *Still busy with …* offers **Cancel it**: whatever the action waits on - a Salesforce CLI command, a request to Copado - is stopped, and the action ends with *Cancelled*. A CLI command that does not answer in 5 minutes is stopped and said; the CLI never waits for input - a question fails at once - and `sf org auth show-access-token` runs with `--no-prompt`.
+- **No notification once a promotion's file is resolved** - the page shows it moved to *Ready*. It stayed in the corner and named the previous file once the next one was open.
+
 ## 5.1.3
 
 - **README and its pictures brought up to date.** Rows say only what they are, and what each conflict is about is on the Release Assistant page (*What you are choosing between*). Blocks are shown as whole elements. *Also in conflict for …* is described. A save offers to keep the target's version. The pre-check no longer mentions validating a story's own branch. Every picture is drawn again from this version's code, and a new one shows the upload dialog's checklist.

@@ -9,23 +9,27 @@
 const vscode = require('vscode');
 const fs = require('fs');
 const path = require('path');
-const W = require('./src/promotionWork');
-const P = require('./src/promotion');
-const L = require('./src/lifecycle');
-const J = require('./src/jobs');
-const X = require('./src/xmlParser');
-const libs = { X, duplicates: require('./src/duplicates'), rules: require('./src/rules') };
+const W = require('./src/core/copado/promotionWork');
+const P = require('./src/core/copado/promotion');
+const L = require('./src/core/copado/lifecycle');
+const J = require('./src/core/copado/jobs');
+const X = require('./src/core/xml/xmlParser');
+const libs = { X, duplicates: require('./src/core/metadata/duplicates'), rules: require('./src/core/metadata/rules') };
 
 let h;          // helpers from the release module
 let ctx;
 let current = null;   // { s: store, promotion, info: { back, sides, login, pipelineId, sourceBranch }, jobs }
 const changed = new vscode.EventEmitter();
 
+// 6.2: several files at once, and a file's conflicts on demand - src/features/fileActions.js
+let fileActions = null;
+const actions = () => fileActions || (fileActions = require('./src/features/fileActions').create({ vscode, current: () => current, entry, setState, changed: () => changed.fire() }));
+
 function activate(context, helpers) {
   h = helpers;
   ctx = context;
   // the deployment watch's timer stops with the extension
-  context.subscriptions.push(changed, { dispose: () => stopWatch() });
+  context.subscriptions.push(changed);
   const cmd = h.cmd;
   // the one starting point here: everything else is on the page, so it opens there
   cmd('cmr.promotion.open', async () => { await vscode.commands.executeCommand('cmr.page.open'); return open(); });
@@ -33,6 +37,7 @@ function activate(context, helpers) {
   // a code file finished in the editor moves to Ready by itself
   context.subscriptions.push(vscode.workspace.onDidSaveTextDocument(doc => {
     if (!current) return;
+    pcSaved(doc.uri.fsPath);
     const rel = relInStore(doc.uri.fsPath, 'resolved');
     const st = current.s.load();
     if (!rel || !st || !st.files[rel]) return;
@@ -85,7 +90,7 @@ async function askPromotion() {
 
 /** Removes finished promotions - every file uploaded or resolved in Copado - not touched for the configured days. */
 function prune(dir) {
-  const days = Number(vscode.workspace.getConfiguration('cmr').get('promotion.keepDays', 30));
+  const days = Number(require('./src/platform/settings').read(vscode.workspace.getConfiguration('cmr'), 'storage.keepDays'));
   if (!(days > 0)) return;
   let names = [];
   try { names = fs.readdirSync(dir); } catch (e) { return; }
@@ -121,9 +126,11 @@ async function openRef(input) {
   if (!c) return;
   const ref = promotionRef(input) || String(input || '').trim();
   if (!ref) return;
+  // fetched before: opened from this machine - Copado asked only by Refresh
+  if (await openKept(ref)) return;
   const a = await api(c);
   let found;
-  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Looking for ' + ref + ' in Copado' }, async () => {
+  await withCancel({ title: 'Looking for ' + ref + ' in Copado' }, async () => {
     found = await P.promotionConflicts(a, ref);
   });
   const inConflict = p => p.conflicts.some(x => !x.resolution) || (/conflict/i.test(p.status || '') && !/resolved/i.test(p.status || ''));
@@ -136,26 +143,65 @@ async function openRef(input) {
   ctx.workspaceState.update('cmr.recentPromotions', [promotion.name].concat(ctx.workspaceState.get('cmr.recentPromotions', []).filter(n => n !== promotion.name)).slice(0, 10));
 }
 
+/** A promotion fetched before, opened from what is kept: no Copado call - Refresh asks Copado again. */
+async function openKept(ref) {
+  if (!/^P\d+$/i.test(ref)) return false;
+  const dir = path.join((await h.deps.storageDir('promotions')).fsPath, ref.toUpperCase().replace(/[^\w.-]/g, '_'));
+  const s = W.store(dir), st = fs.existsSync(dir) ? s.load() : null;
+  if (!st || !st.promotionRec || !st.syncedAt || !Object.keys(st.files || {}).length) return false;
+  current = { s, promotion: st.promotionRec, info: st.infoRec || null, jobs: current && current.promotion.id === st.promotionRec.id ? current.jobs : null, components: current && current.promotion.id === st.promotionRec.id ? current.components : null };
+  W.logEvent(st, 'fetch', 'Opened from this machine', 'as fetched ' + new Date(st.syncedAt).toLocaleString() + ' \u2013 Refresh asks Copado');
+  s.save(st);
+  // B10: in the background, two cheap questions to Copado - has anything changed since the fetch? - said with Refresh
+  staleCheck(s, st.promotionRec.id).catch(() => { /* offline: what is here is what you get */ });
+  // Re-create promotion branch ticked by the extension: unticked once Copado has validated - read on open and on Refresh
+  if (st.recreate && vscode.workspace.isTrusted) readJobs({ notify: false, once: true }).catch(() => {});
+  ctx.workspaceState.update('cmr.recentPromotions', [st.promotionRec.name].concat(ctx.workspaceState.get('cmr.recentPromotions', []).filter(n => n !== st.promotionRec.name)).slice(0, 10));
+  changed.fire();
+  return true;
+}
+
+async function staleCheck(s, promotionId) {
+  const c = h.rc();
+  if (!c.copadoOrg || !vscode.workspace.isTrusted) return;
+  const a = await api(c);
+  const now = await W.copadoSignature(a, promotionId);
+  const st = s.load();
+  if (!st || !current || current.s.dir !== s.dir) return;
+  const what = W.signatureChanges(st.copadoSig, now);
+  if (st.copadoSig && st.copadoSig.stories == null && now.stories != null) { st.copadoSig.stories = now.stories; s.save(st); }
+  if (!what.length) return;
+  W.logEvent(st, 'fetch', 'Changed in Copado since the fetch', what.join('; '));
+  s.save(st);
+  changed.fire();
+  // never waited on: a notification closed unanswered must not hold anything
+  vscode.window.showInformationMessage(st.name + ' changed in Copado since it was fetched: ' + what.join('; ') + '.', 'Refresh')
+    .then(go => { if (go === 'Refresh' && current && current.s.dir === s.dir) return refresh(); }, () => {});
+}
+
 async function load(promotion, c, a) {
   const dir = path.join((await h.deps.storageDir('promotions')).fsPath, promotion.name.replace(/[^\w.-]/g, '_'));
   const s = W.store(dir);
-  if (!current || current.promotion.id !== promotion.id) stopWatch();
   current = { s, promotion, info: (current && current.promotion.id === promotion.id && current.info) || null, jobs: current && current.promotion.id === promotion.id ? current.jobs : null, components: current && current.promotion.id === promotion.id ? current.components : null };
   const t0 = Date.now();
   let r;
-  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Opening ' + promotion.name }, async progress => {
+  await withCancel({ title: 'Opening ' + promotion.name }, async progress => {
     progress.report({ message: autoOn() ? 'Getting the conflicts and settling the easy ones for you' : 'Getting the conflicts - nothing is resolved without you' });
     const [synced, info] = await Promise.all([W.sync(a, s, promotion, { copadoOrg: c.copadoOrg, autoResolve: autoOn() }), facts(promotion, c, a).catch(e => { h.output.appendLine('copado: ' + e.message); return null; })]);
     r = synced;
     if (info) current.info = info;
   });
-  const f = Object.values(r.state.files);
+  // 6.4: engine 2 - the conflicts from the branches, Copado's conflict still winning
+  if (require('./src/platform/settings').read(vscode.workspace.getConfiguration('cmr'), 'merge.engine') === 'branches') await branchesEngine(a, s, promotion);
+  const f = Object.values(s.load().files);
   const st0 = s.load();
   W.logEvent(st0, 'fetch', r.fetched ? 'Got ' + r.fetched + ' conflict file' + (r.fetched === 1 ? '' : 's') + ' from Copado' : f.length ? 'Checked Copado for updates' : 'Opened from Copado',
     r.fetched ? 'in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' seconds' : f.length ? 'nothing changed in Copado meanwhile' : 'no conflicts on this promotion');
   const autoN = f.filter(e => e.state === 'auto').length;
   if (r.fetched && autoN) W.logEvent(st0, 'auto', autoN + ' resolved automatically', 'no decision needed');
   if (r.returned) W.logEvent(st0, 'reset', r.returned + ' file' + (r.returned === 1 ? '' : 's') + ' back to you to review', 'resolving automatically is off - their merge is now a suggestion');
+  // kept with it, for the next time it opens - without asking Copado
+  st0.promotionRec = promotion; st0.infoRec = current.info || null;
   s.save(st0);
   changed.fire();
   const count = st => f.filter(e => st.includes(e.state)).length;
@@ -203,12 +249,31 @@ async function facts(promotion, c, a) {
     production: !!(map && promotion.toId && map.productionId === promotion.toId) };
 }
 
+/** 6.4: engine 2 on the promotion just fetched - its notes in the Output panel, its count in the promotion's log. */
+async function branchesEngine(a, s, promotion) {
+  const info = current.info || {};
+  const targetBranch = info.back ? info.sourceBranch && info.destinationBranch : info.destinationBranch;
+  try {
+    const conn = await h.ensureRepo({ api: a, pipelineId: info.pipelineId, toId: promotion.toId, fromId: promotion.fromId, quiet: true });
+    if (!conn) { h.output.appendLine('branches: no repository connected - Copado\u2019s conflict files are shown'); return; }
+    const host = require('./src/core/repo/repoHost').createHost(conn.repo, conn.token);
+    const pattern = vscode.workspace.getConfiguration('cmr').get('repo.featureBranch', 'feature/{story}');
+    const r = await withCancel({ title: 'Merging ' + promotion.name + '\u2019s stories from the branches' }, () => require('./src/features/branchEngine').run({ api: a, store: s, host, targetBranch, pattern,
+      promotionId: promotion.id, onNote: t => h.output.appendLine('branches: ' + t) }));
+    const st = s.load();
+    W.logEvent(st, 'fetch', 'Merged from the branches: ' + r.files + ' file' + (r.files === 1 ? '' : 's') + ' of ' + r.stories + ' stor' + (r.stories === 1 ? 'y' : 'ies'),
+      r.conflicts + ' in conflict, ' + r.merged + ' merged cleanly' + (r.extra.length ? '; ' + r.extra.length + ' in conflict that Copado merged without one' : ''));
+    s.save(st);
+    for (const n of r.notes) h.output.appendLine('branches: ' + n);
+  } catch (e) { h.output.appendLine('branches: ' + e.message + ' - Copado\u2019s conflict files are shown'); vscode.window.showWarningMessage('The branches could not be merged: ' + e.message + ' Copado\u2019s conflict files are shown.'); }
+}
+
 async function refresh() {
   if (!current) return open();
   const c = needOrg();
   if (!c) return;
   const a = await api(c);
-  const found = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Checking ' + current.promotion.name + ' for updates' },
+  const found = await withCancel({ title: 'Checking ' + current.promotion.name + ' for updates' },
     () => P.promotionConflicts(a, current.promotion.id));
   const p = found.promotions[0] || current.promotion;
   await load(p, c, a);
@@ -235,9 +300,13 @@ async function review(rel) {
   if (e.kind === 'copado' || !W.isCode(rel) && !/\.xml$/i.test(rel)) { vscode.window.showInformationMessage(path.basename(rel) + ' is resolved in Copado \u2013 it is not merged here.'); return; }
   const s = current.s;
   if (e.revising) { await vscode.window.showTextDocument(vscode.Uri.file(s.file('resolved', rel)), { preview: false }); return; }
-  // code too, in the merge editor - unless VS Code's own conflict view is chosen (cmr.merge.codeIn)
-  const codeHere = e.kind !== 'xml' && vscode.workspace.getConfiguration('cmr').get('merge.codeIn', 'mergeEditor') !== 'vscode';
-  if ((e.kind === 'xml' || codeHere) && fs.existsSync(s.file('promotion', rel)) && fs.existsSync(s.file('feature', rel))) {
+  // D18: union types in the custom editor; with the default, every other file in VS Code's own - with allFiles, code
+  // there too unless VS Code's own conflict view is chosen for it (cmr.merge.editor)
+  const native = opensNatively(rel);
+  const codeHere = e.kind !== 'xml' && mergeEditor() !== 'allFilesCodeInVsCode' && mergeEditor() !== 'vscode';
+  // 6.5: a permission set in VS Code's own editor, as asked: said once what it goes without
+  if (native && !warnedUnionNative && W.isUnion(rel, s.read('conflicted', rel) || '')) { warnedUnionNative = true; vscode.window.showInformationMessage(path.basename(rel) + ' opens in VS Code\u2019s own editor, as the setting says: without the entry-by-entry join, and without the protection against removing the target\u2019s access.'); }
+  if (!native && (e.kind === 'xml' || codeHere) && fs.existsSync(s.file('promotion', rel)) && fs.existsSync(s.file('feature', rel))) {
     const lb = e.labels || {};
     // everything from Copado's conflict file - no branch is read: its two sides for reference, the file itself the start
     await h.deps.startSession(vscode.Uri.file(s.file('promotion', rel)), vscode.Uri.file(s.file('feature', rel)), null, {
@@ -246,8 +315,13 @@ async function review(rel) {
         // what you save in the merge view is your resolution: saving moves the file on, nothing else to choose
         applyOnSave: true, openAfterApply: false, theirs: current.info && current.info.back ? (current.promotion.from || 'the source') : 'the feature branch',
         // Copado's conflict file as git merged it - and what you resolved, when you have
-        copado: true, conflictText: s.read('conflicted', rel), startFrom: e.state === 'resolved' ? s.read('resolved', rel) : null,
+        // 6.4.1: the start - Copado's file; or Copado's file cut one choice per element; or the branches' merge: its
+        // choices when it has some, else the merge itself to check - never joined again, the panes the two branches
+        copado: true, conflictText: branchStart(e, s, rel).conflictText, startFrom: e.state === 'resolved' ? s.read('resolved', rel) : branchStart(e, s, rel).startFrom,
         appliedMessage: path.basename(rel) + ' is ready to upload - what you saved is your resolution.',
+        why: whyHere(rel),
+        // F2: Keep target file / Use feature file from the editor's menu - asked, written, the merge closed
+        wholeFile: side => useSide(rel, side),
         // the first save makes it yours; saving again only refreshes the page - no new entry each time
         onApplied: () => { const f = entry(rel); if (f && f.state === 'resolved' && f.note === 'your resolution from the merge view') changed.fire(); else setState(rel, 'resolved', 'your resolution from the merge view'); }
       });
@@ -257,8 +331,161 @@ async function review(rel) {
   }
 }
 
+// ---- D24: what the pre-check validates - added, edited, removed by you; kept, applied every run ----
+const contentOf = rel => (((current && current.s.load()) || {}).pcContents || []).find(x => x.rel === rel);
+const isResolution = rel => !!(current && current.s.load().files[rel]);
+/** Where a file goes in the project: from its own path when it has a package folder in it, otherwise asked once. */
+async function placeOf(file) {
+  const norm = file.replace(/\\/g, '/'), m = /(?:^|\/)((?:force-app|src|[\w-]+-app)\/.+)$/.exec(norm), md = /\/(main\/default\/.+)$/.exec(norm);
+  const guess = m ? m[1] : md ? 'force-app/' + md[1] : 'force-app/main/default/' + path.basename(norm);
+  return vscode.window.showInputBox({ title: 'Where this file goes in the project', prompt: 'Its path in source format - the folder decides its type', value: guess, valueSelection: [guess.lastIndexOf('/') + 1, guess.length] });
+}
+async function pcAddFile() {
+  if (!current) return;
+  const f = await vscode.window.showOpenDialog({ title: 'A file to add to the pre-check - from anywhere', canSelectMany: false, openLabel: 'Add to the pre-check' });
+  if (!f || !f[0]) return;
+  const rel = await placeOf(f[0].fsPath);
+  if (!rel) return;
+  const c = W.changes(current.s);
+  for (const [src, r] of [[f[0].fsPath, rel], [f[0].fsPath + '-meta.xml', rel + '-meta.xml']]) {
+    if (!fs.existsSync(src)) continue;
+    const to = W.changeFile(current.s, 'files', r); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(src, to);
+    c.files[r] = 'added'; c.removed = c.removed.filter(x => x !== r);
+  }
+  W.saveChanges(current.s, c); changed.fire();
+}
+async function pcEdit(rel) {
+  if (!current || !rel) return;
+  // a resolution: the one copy - the Files tab's too
+  if (isResolution(rel)) return vscode.window.showTextDocument(vscode.Uri.file(current.s.file('resolved', rel)), { preview: false });
+  const mine = W.changeFile(current.s, 'files', rel);
+  if (!fs.existsSync(mine)) {
+    const x = contentOf(rel);
+    if (!x || !x.file || !fs.existsSync(x.file)) { vscode.window.showInformationMessage('Get the files first - ' + path.basename(rel) + ' is not fetched yet.'); return; }
+    for (const folder of ['files', 'base']) { const to = W.changeFile(current.s, folder, rel); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(x.file, to); }
+  }
+  await vscode.window.showTextDocument(vscode.Uri.file(mine), { preview: false });
+}
+async function pcDiff(rel) {
+  const base = W.changeFile(current.s, 'base', rel), mine = W.changeFile(current.s, 'files', rel);
+  if (fs.existsSync(base) && fs.existsSync(mine)) await vscode.commands.executeCommand('vscode.diff', vscode.Uri.file(base), vscode.Uri.file(mine), path.basename(rel) + ': as committed \u2194 yours');
+}
+function pcChange(rel, how) {
+  if (!current || !rel) return;
+  const c = W.changes(current.s);
+  if (how === 'remove') { if (c.files[rel] === 'added') { delete c.files[rel]; } else if (!c.removed.includes(rel)) c.removed.push(rel); }
+  else { delete c.files[rel]; c.removed = c.removed.filter(x => x !== rel); for (const folder of ['files', 'base']) fs.rmSync(W.changeFile(current.s, folder, rel), { force: true }); }
+  W.saveChanges(current.s, c); changed.fire();
+}
+/** An edit saved: yours when it differs from where it started, back to the commits' when it does not. */
+function pcSaved(fsPath) {
+  if (!current) return;
+  const root = path.join(current.s.dir, 'precheck', 'files') + path.sep;
+  if (!fsPath.startsWith(root)) return;
+  const rel = fsPath.slice(root.length).split(path.sep).join('/'), c = W.changes(current.s);
+  if (c.files[rel] === 'added') return;
+  const base = W.changeFile(current.s, 'base', rel);
+  const same = fs.existsSync(base) && fs.readFileSync(base, 'utf8') === fs.readFileSync(fsPath, 'utf8');
+  if (same) delete c.files[rel]; else c.files[rel] = 'edited';
+  W.saveChanges(current.s, c); changed.fire();
+}
+const carried = () => { const c = W.changes(current.s); return Object.entries(c.files).filter(([rel]) => !isResolution(rel)); };
+async function pcSaveFiles() {
+  if (!current) return;
+  const list = carried();
+  if (!list.length) { vscode.window.showInformationMessage('No added or edited files to save.'); return; }
+  const d = await vscode.window.showOpenDialog({ title: 'A folder for the files to recommit - their paths kept', canSelectFiles: false, canSelectFolders: true, openLabel: 'Save them here' });
+  if (!d || !d[0]) return;
+  for (const [rel] of list) { const to = path.join(d[0].fsPath, ...rel.split('/')); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(W.changeFile(current.s, 'files', rel), to); }
+  vscode.window.showInformationMessage(list.length + ' file' + (list.length === 1 ? '' : 's') + ' saved in ' + d[0].fsPath + ', each at its project path.');
+}
+async function pcPackage() {
+  if (!current) return;
+  const comps = new Map();
+  for (const [rel] of carried()) { const k = W.componentOf(rel); if (k) (comps.get(k.type) || comps.set(k.type, new Set()).get(k.type)).add(k.name); }
+  if (!comps.size) { vscode.window.showInformationMessage('No added or edited components.'); return; }
+  const xml = require('./src/core/metadata/manifest').toPackageXml(comps, '62.0');
+  const doc = await vscode.workspace.openTextDocument({ language: 'xml', content: xml });
+  await vscode.window.showTextDocument(doc, { preview: false });
+}
+async function pcCopyRemoved() {
+  if (!current) return;
+  const c = W.changes(current.s);
+  const lines = c.removed.map(rel => { const k = W.componentOf(rel); return (k ? k.type + ' ' + k.name + ' \u2013 ' : '') + rel; });
+  await vscode.env.clipboard.writeText(lines.join('\n'));
+  vscode.window.setStatusBarMessage(lines.length + ' removed - copied.', 3000);
+}
+async function pcReport() {
+  if (!current) return;
+  const st = current.s.load(), c = W.changes(current.s);
+  const sect = (t, rows) => rows.length ? ['## ' + t, ''].concat(rows.map(r => '- `' + r + '`'), ['']) : [];
+  const added = Object.keys(c.files).filter(r => c.files[r] === 'added'), edited = Object.keys(c.files).filter(r => c.files[r] === 'edited');
+  const body = ['# ' + st.name + ' \u2013 your pre-check changes', '', (st.precheck && st.precheck.state ? 'The last pre-check: ' + st.precheck.state + '.' : ''), '']
+    .concat(sect('Added', added), sect('Edited \u2013 a resolution: upload it from the Files tab', edited.filter(isResolution)), sect('Edited \u2013 to recommit', edited.filter(r => !isResolution(r))), sect('Removed \u2013 left out of the validation', c.removed)).join('\n');
+  const dir = path.join(h.projectRoot() || current.s.dir, '.copado', 'reports');
+  fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, st.name + '-precheck-changes.md'); fs.writeFileSync(f, body);
+  await vscode.window.showTextDocument(vscode.Uri.file(f), { preview: false });
+}
+
+/** D18: whether a file of this promotion opens in VS Code's own editor - the setting, and the file's type. */
+// 6.0 (D5): one setting - union types only, every file, or every file with code in VS Code's own view
+const mergeEditor = () => require('./src/platform/settings').read(vscode.workspace.getConfiguration('cmr'), 'merge.editor');
+const editorChoice = () => mergeEditor() === 'unionTypes' ? 'unionTypes' : mergeEditor() === 'vscode' ? 'vscode' : 'allFiles';
+// 6.5: where a file opens, and why - said in the merge editor, with the setting one click away
+const WHERE = { unionTypes: 'Merge editor for permission sets, profiles, labels, translations', allFilesCodeInVsCode: 'Merge editor for all metadata', allFiles: 'Merge editor for everything', vscode: 'VS Code\u2019s own editor for everything' };
+const whyHere = rel => W.isUnion(rel, current && current.s.read('conflicted', rel) || '') && mergeEditor() !== 'vscode' ? 'Opened here: permission sets, profiles, labels and translations open in the merge editor unless the setting is \u201c' + WHERE.vscode + '\u201d.' : 'Opened here: the setting is \u201c' + (WHERE[mergeEditor()] || mergeEditor()) + '\u201d.';
+let warnedUnionNative = false;
+/** Where a promotion file's merge starts, per the engine that prepared it. */
+function branchStart(e, s, rel) {
+  const merged = s.read('merged', rel);
+  if (e.engine === 'branches' && merged != null) return P.hasMarkers(merged) ? { conflictText: merged, startFrom: null } : { conflictText: null, startFrom: merged };
+  if (e.perElement && merged != null) return { conflictText: merged, startFrom: null };
+  return { conflictText: s.read('conflicted', rel), startFrom: null };
+}
+
+function opensNatively(rel) { return !!current && W.opensInVsCode(rel, current.s.read('conflicted', rel) || '', editorChoice()); }
+
 /** Resolving automatically: off unless the setting turns it on. */
-const autoOn = () => vscode.workspace.getConfiguration('cmr').get('promotion.autoResolve', false) === true;
+const autoOn = () => require('./src/platform/settings').read(vscode.workspace.getConfiguration('cmr'), 'promotion.autoResolve') === true;
+
+/**
+ * F2: one side of Copado's conflict file, whole - what its Promotion or Feature pane shows. Git's merge outside the
+ * conflicts stays; inside them that side wins. Use feature file is never offered for a file joined entry by entry.
+ * Asks first, naming what the other side loses, unless it loses nothing. Returns the note, or null when nothing changed.
+ */
+async function useSide(rel, side) {
+  const e = entry(rel);
+  if (!e) return null;
+  const name = path.basename(rel);
+  if (e.kind === 'copado' || ['copadoOnly', 'copado', 'uploaded'].includes(e.state) || e.revising) {
+    vscode.window.showInformationMessage(name + ': ' + (e.state === 'uploaded' ? 'already uploaded \u2013 Undo the upload first.' : 'not resolved here.'));
+    return null;
+  }
+  const conflicted = current.s.read('conflicted', rel) || '';
+  if (side === 'feature' && W.isUnion(rel, conflicted)) {
+    vscode.window.showInformationMessage(name + ' is joined entry by entry \u2013 Use feature file is not offered for permission sets, profiles, labels or translations. Keep target file is.');
+    return null;
+  }
+  const text = current.s.read(side === 'feature' ? 'feature' : 'promotion', rel);
+  if (text == null || P.hasMarkers(text)) { vscode.window.showErrorMessage(name + ': the ' + (side === 'feature' ? 'feature' : 'target') + ' side of Copado\u2019s file could not be read \u2013 Refresh, then try again.'); return null; }
+  const loss = W.wholeFileLoss(conflicted, side).filter(l => l.lines);
+  if (loss.length) {
+    const other = side === 'feature' ? 'target' : 'feature';
+    const lines = loss.reduce((n, l) => n + l.lines, 0);
+    const go = await vscode.window.showWarningMessage((side === 'feature' ? 'Use the feature version of ' : 'Keep the target version of ') + name + '?', { modal: true,
+      detail: 'Your resolution becomes the ' + (side === 'feature' ? 'feature' : 'target') + ' side of Copado\u2019s conflict file. In ' + loss.length + ' conflict' + (loss.length === 1 ? '' : 's') + ', ' + lines + ' line' + (lines === 1 ? '' : 's') + ' of the ' + other + ' are left out:\n\n' +
+        loss.slice(0, 12).map(l => '\u2022 ' + l.about + ' (' + l.lines + ' line' + (l.lines === 1 ? '' : 's') + ')').join('\n') + (loss.length > 12 ? '\n\u2022 and ' + (loss.length - 12) + ' more' : '') +
+        '\n\nEverything git merged outside the conflicts stays. Reset puts Copado\u2019s file back.' }, side === 'feature' ? 'Use feature file' : 'Keep target file');
+    if (!go) return null;
+  }
+  current.s.write('resolved', rel, text);
+  const note = side === 'feature' ? 'feature file used' : 'target file kept';
+  const st = current.s.load();
+  if (st && st.files[rel]) { st.files[rel].whole = side; current.s.save(st); }
+  setState(rel, 'resolved', note);
+  return note;
+}
 
 async function accept(rel) {
   const e = entry(rel);
@@ -277,7 +504,7 @@ async function compare(rel) {
 
 /** Copado's "Re-create promotion branch" checkbox on this promotion: { field, label, value } or { missing: true }. */
 async function recreateInfo(a, promotionId) {
-  const override = vscode.workspace.getConfiguration('cmr').get('copado.recreateBranchField', '');
+  const override = '';   // 6.0 (D5): the checkbox is found by its name or label
   const f = await P.recreateBranchField(a, override);
   if (!f) return { missing: true, override: override || null };
   return Object.assign(f, { value: await P.promotionFlag(a, promotionId, f.field) });
@@ -298,7 +525,7 @@ async function setRecreate(value, why) {
     vscode.window.showInformationMessage('This Copado version has no Re-create promotion branch checkbox on the promotion' + (info.override ? ' named ' + info.override : '') + '. If it has one by another name, set Copado \u203a Re-create branch field.');
     return;
   }
-  const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: (value ? 'Turning on ' : 'Turning off ') + (info.label || 'Re-create promotion branch') + ' in Copado' },
+  const r = await withCancel({ title: (value ? 'Turning on ' : 'Turning off ') + (info.label || 'Re-create promotion branch') + ' in Copado' },
     () => P.setPromotionFlag(a, current.promotion.id, info.field, value));
   const st = current.s.load();
   if (value) st.recreate = { setAt: new Date().toISOString(), field: info.field };
@@ -330,7 +557,7 @@ async function revise(rel) {
   const c = needOrg();
   if (!c) return;
   const a = await api(c);
-  const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Getting the latest ' + path.basename(rel) + ' from Copado' },
+  const r = await withCancel({ title: 'Getting the latest ' + path.basename(rel) + ' from Copado' },
     () => W.startRevision(a, current.s, rel));
   const st = current.s.load();
   W.logEvent(st, 'reset', 'Editing ' + path.basename(rel) + ' again', r.changedInCopado ? 'it changed in Copado since your upload - starting from the version there' : 'starting from the resolution in Copado');
@@ -362,7 +589,7 @@ async function reset(rel) {
   current.s.write('merged', rel, merged);
   current.s.write('resolved', rel, merged);
   const st = current.s.load();
-  Object.assign(st.files[rel], { kind: r.kind || e.kind, conflicts: r.conflicts || 0, suggestion: !!r.suggestion, rules: r.rules, note: r.note });
+  Object.assign(st.files[rel], { kind: r.kind || e.kind, conflicts: r.conflicts || 0, suggestion: !!r.suggestion, rules: r.rules, note: r.note, sameAsTarget: r.sameAsTarget ? true : undefined, whole: undefined });
   current.s.save(st);
   setState(rel, r.state, 'reset to Copado\u2019s file' + (r.note ? ' \u2013 ' + r.note : ''));
 }
@@ -370,7 +597,7 @@ async function reset(rel) {
 /** The promotion's state for a bug report - each file's state and note, the rules' version - every name replaced; saved for you to review. */
 async function pageDiagnostics() {
   if (!current) return;
-  const A = require('./src/anonymise'), shared = { map: new Map(), n: 0 }, anon = t => A.anonymise(String(t || ''), shared).text;
+  const A = require('./src/core/util/anonymise'), shared = { map: new Map(), n: 0 }, anon = t => A.anonymise(String(t || ''), shared).text;
   const st = current.s.load() || {};
   const rows = Object.entries(st.files || {}).map(([rel, e]) => '| ' + anon(path.basename(rel)) + ' | ' + (e.kind || '') + ' | ' + (e.state || '') + (e.revising ? ' (revising)' : '') + ' | ' + (e.conflicts || 0) + ' | ' + (e.rules || '\u2014') + ' | ' + anon(e.note || '') + ' |');
   const body = ['# Release Assistant \u2013 promotion diagnostics', '', '- Release Assistant ' + require('./package.json').version + ', VS Code ' + vscode.version + ', ' + process.platform + ', rules ' + W.RULES,
@@ -404,7 +631,7 @@ const typeOfXml = text => (/<([A-Za-z][\w]*)[\s>]/.exec(String(text || '').repla
  * the promotion still needs in the target, and whether the pre-check still stands for what goes up.
  */
 function uploadChecks(s, st, ready, held) {
-  const UM = require('./src/unionMerge');
+  const UM = require('./src/core/merge/unionMerge');
   const unresolved = Object.entries(st.files).filter(([, e]) => ['review', 'code', 'error'].includes(e.state))
     .map(([rel, e]) => ({ rel, why: e.state === 'error' ? (e.note || 'could not be read') : e.suggestion ? 'a suggestion not accepted yet' : e.conflicts ? plural(e.conflicts, 'conflict') + ' to choose' : 'not resolved yet' }));
   const accessLost = [];
@@ -517,7 +744,11 @@ async function uploadAll(opts) {
   const c = needOrg();
   if (!c) return;
   const st = current.s.load();
-  const { ready, held } = W.readyFiles(current.s, st, libs);
+  const all = W.readyFiles(current.s, st, libs);
+  // one file: that file alone - the status only when it is the last one (D16)
+  const only = opts && opts.only;
+  const ready = only ? all.ready.filter(x => x.rel === only) : all.ready, held = only ? all.held.filter(x => x.rel === only) : all.held;
+  if (only && opts.status && Object.entries(st.files).some(([rel, e]) => rel !== only && !['uploaded', 'copado', 'copadoOnly'].includes(e.state))) opts = Object.assign({}, opts, { status: false });
   if (!ready.length) {
     vscode.window.showInformationMessage('Nothing ready to upload' + (held.length ? ' - ' + held.map(x => path.basename(x.rel) + ': ' + x.reason).join('; ') : '') + '.');
     return;
@@ -534,7 +765,7 @@ async function uploadAll(opts) {
     (warned.length ? '\u26a0 ' + warned.length + ' with duplicate entries \u2013 uploaded as they are; Copado\u2019s deployment may reject some:\n' + warned.map(x => '   ' + x.rel + ' \u2013 ' + x.warn).join('\n') + '\n\n' : '') +
     ready.map(x => (x.entry.revising ? '\u21bb replace ' : x.entry.state === 'auto' ? '\u2713 auto   ' : '\u2713 yours  ') + x.rel).join('\n') +
     (held.length ? '\n\nHeld back:\n' + held.map(x => '\u2717 ' + x.rel + ' - ' + x.reason).join('\n') : '') +
-    '\n\nEach conflict attachment is renamed "RESOLVED \u2026" with the resolved content, as Copado\u2019s editor does, then read back.' +
+    '\n\nEach conflict attachment is renamed "RESOLVED \u2026" with the resolved content, as Copado\u2019s editor does; when all are up, their names and sizes in Copado are checked in one query.' +
     (revised ? '\n\n' + revised + ' replace' + (revised === 1 ? 's a resolution' : ' resolutions') + ' already in Copado - only if Copado still holds the one you started from.' : '') +
     (offerRecreate ? '\n\nCopado uses changed resolutions only when it rebuilds the promotion branch: tick Re-create promotion branch.' : '') +
     (last ? '\n\nThese are the last conflicts: Copado\u2019s editor would now set the promotion\u2019s status to "Conflicts Resolved".' : '');
@@ -544,17 +775,20 @@ async function uploadAll(opts) {
   if (!pick) return;
   const a = await api(c);
   let r;
-  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Saving your resolutions to Copado' }, async () => {
-    r = await W.uploadAll(a, current.s, ready, { status: pick === 'Upload and set the status' });
+  await withCancel({ title: 'Saving your resolutions to Copado' }, async () => {
+    try { r = await W.uploadAll(a, current.s, ready, { status: pick === 'Upload and set the status', atOnce: require('./src/platform/settings').read(vscode.workspace.getConfiguration('cmr'), 'upload.parallel'),
+      // 6.1: the page follows the upload, file by file
+      onProgress: x => { if (current) { current.uploading = x; changed.fire(); } } });
+    } finally { if (current) { current.uploading = null; changed.fire(); } }
   });
   const st2 = current.s.load();
   const replaced = r.batch.files.filter(f => f.revised).length;
   W.logEvent(st2, 'upload', (replaced === r.uploaded.length && replaced ? 'Replaced ' + replaced + ' resolution' + (replaced === 1 ? '' : 's') + ' in Copado' : 'Uploaded ' + r.uploaded.length + ' resolution' + (r.uploaded.length === 1 ? '' : 's') + ' to Copado' + (replaced ? ' (' + replaced + ' replaced)' : '')) +
-    (r.failed.length ? ', ' + r.failed.length + ' failed' : ''), 'each read back and identical');
+    (r.failed.length ? ', ' + r.failed.length + ' failed' : ''), 'names and sizes checked in Copado');
   if (r.batch.statusChange) W.logEvent(st2, 'status', 'Status: ' + r.batch.statusChange.to, 'from ' + r.batch.statusChange.from);
   current.s.save(st2);
   changed.fire();
-  for (const f of r.uploaded) h.output.appendLine('copado: uploaded ' + f.path + ' to ' + st.name + ' as "' + f.name + '" (' + f.bytes + ' bytes, read back and identical)');
+  for (const f of r.uploaded) h.output.appendLine('copado: uploaded ' + f.path + ' to ' + st.name + ' as "' + f.name + '" (' + f.bytes + ' bytes, name and size checked in Copado)');
   for (const f of r.failed) h.output.appendLine('copado: NOT uploaded ' + f.rel + ' - ' + f.reason);
   if (r.batch.statusChange) h.output.appendLine('copado: ' + st.name + ' status "' + r.batch.statusChange.from + '" \u2192 "' + r.batch.statusChange.to + '" (read back)');
   if (r.statusError) h.output.appendLine('copado: the files are uploaded, but the status was not changed - ' + r.statusError);
@@ -563,8 +797,8 @@ async function uploadAll(opts) {
     (r.batch.statusChange ? '. Status: ' + r.batch.statusChange.to + '. Continue the promotion in Copado.' : left ? '. ' + left + ' still to resolve.' : '.') +
     (r.statusError ? ' The status could not be set to Conflicts Resolved (' + r.statusError + ') \u2013 the uploads are saved; set it in Copado.' : '');
   if (pick === 'Upload and tick Re-create branch' && r.uploaded.length) await setRecreate(true, 'the resolutions changed after a validation');
-  const next = await (r.failed.length || r.statusError ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(msg, 'Open in Copado');
-  if (next) await openInCopado();
+  // said, never waited on: a notification closed or left in the list must not hold the page busy for ever
+  (r.failed.length || r.statusError ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(msg, 'Open in Copado').then(next => { if (next) openInCopado(); });
 }
 
 async function undoUpload() {
@@ -578,7 +812,7 @@ async function undoUpload() {
   if (ok !== 'Undo') return;
   const c = Object.assign({}, h.rc(), { copadoOrg: b.copadoOrg || h.rc().copadoOrg });
   let r;
-  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Putting ' + (todo.length === 1 ? 'the file' : 'the ' + todo.length + ' files') + ' back as ' + (todo.length === 1 ? 'it was' : 'they were') + ' in Copado' },
+  await withCancel({ title: 'Putting ' + (todo.length === 1 ? 'the file' : 'the ' + todo.length + ' files') + ' back as ' + (todo.length === 1 ? 'it was' : 'they were') + ' in Copado' },
     async () => { r = await W.undoBatch(await api(c), current.s, b); });
   const st3 = current.s.load();
   W.logEvent(st3, 'undo', 'Undid the upload of ' + plural(r.restored.length, 'file') + (r.failed.length ? ', ' + r.failed.length + ' not undone' : ''), b.statusChange && !r.statusError ? 'status back to ' + b.statusChange.from : '');
@@ -607,7 +841,7 @@ async function undoUpload() {
 let activeRun = null;
 
 // ---- borrowing for the pre-check: what the target lacks, from the source org, read-only - for the pre-check alone ----
-const Borrow = require('./src/borrow');
+const Borrow = require('./src/core/copado/borrow');
 // rounds of adding missing components: the first pre-check is round 1, each addition starts the next - at most ROUNDS in all
 const ROUNDS = 5;
 const borrowDir = () => path.join(current.s.dir, 'borrowed');
@@ -639,12 +873,23 @@ async function borrow(items) {
   const version = (await h.apiVersion()) || '62.0';
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(path.join(dir, 'manifest'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'sfdx-project.json'), JSON.stringify({ packageDirectories: [{ path: root, default: true }], sourceApiVersion: version }, null, 2));
+  // the package folder it names, there: the CLI refuses a project whose package folder does not exist
+  fs.mkdirSync(path.join(dir, ...String(root).split(/[\\/]/).filter(Boolean)), { recursive: true });
+  // its own .forceignore: without one the CLI climbs to the open project's, judges these files by a path through
+  // .copado - a dot-folder - and skips every one: the retrieve says it worked, and nothing arrives
+  fs.writeFileSync(path.join(dir, '.forceignore'), '# the borrow\'s own scratch project: the CLI uses this file, not a parent folder\'s\n');
   fs.writeFileSync(path.join(dir, 'manifest', 'package.xml'), Borrow.manifestFor(all, version));
+  let got = null;
   try {
-    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Borrowing ' + all.length + ' component' + (all.length === 1 ? '' : 's') + ' from ' + (st.from || org) }, () =>
+    got = await withCancel({ title: 'Borrowing ' + all.length + ' component' + (all.length === 1 ? '' : 's') + ' from ' + (st.from || org) }, () =>
       h.sfcli.retrieve(c.sfPath, { manifest: path.join('manifest', 'package.xml'), org, cwd: dir }));
   } catch (e) { vscode.window.showErrorMessage('Could not borrow from ' + (st.from || org) + ': ' + e.message); return; }
   const files = Borrow.collect(dir, root);
+  // the CLI said it retrieved files, and none arrived: said as that - never as the org not having them
+  if (got && got.files > 0 && !files.length) {
+    vscode.window.showErrorMessage('The Salesforce CLI retrieved ' + got.files + ' file' + (got.files === 1 ? '' : 's') + ' from ' + (st.from || org) + ', but none arrived in ' + root + ' - see the Output pane. Nothing was borrowed.');
+    return;
+  }
   // each component: the files it came as - one the source org does not have either is said, and left out
   const kept = [], notThere = [];
   for (const b of all) {
@@ -686,7 +931,7 @@ async function borrowList(type, q) {
   changed.fire();
 }
 
-async function precheck() {
+async function precheck(fetchOnly) {
   if (!current) return;
   h.requireTrust('The pre-check runs the Salesforce CLI');
   const c = needOrg();
@@ -761,54 +1006,71 @@ async function precheck() {
   try {
     const a = await api(c);
     const info = current.info || {};
-    let rows = [], branches = [], stories = [], localOrgs = [], creds = [];
-    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Getting ready for the pre-check of ' + st.name }, async () => {
-      // the promotion's own component list, if Copado attached one
-      try {
-        const links = await a.query("SELECT ContentDocument.Title, ContentDocument.LatestPublishedVersionId, ContentDocument.CreatedDate FROM ContentDocumentLink WHERE LinkedEntityId = '" +
-          String(st.id).replace(/[^A-Za-z0-9]/g, '') + "'");
-        const list = links.map(l => l.ContentDocument || {}).filter(d => /promotion changes/i.test(d.Title || '')).sort((x, y) => String(y.CreatedDate).localeCompare(String(x.CreatedDate)));
-        if (list[0]) rows = JSON.parse((await a.download('ContentVersion', list[0].LatestPublishedVersionId)).toString('utf8'));
-      } catch (e) { h.output.appendLine('copado: no promotion change list (' + e.message + ') - checking the resolved files on their own'); }
-      if (!Array.isArray(rows)) rows = [];
-      for (const u of used) {
-        const comp = W.componentOf(u.rel);
-        if (comp && !rows.some(r => r.t === comp.type && W.decodeName(r.n) === comp.name)) rows.push({ t: comp.type, n: comp.name, a: 'Add' });
-      }
-      // a resolution made in Copado's editor is used as Copado holds it
-      for (const u of used.filter(x => x.copado)) {
-        const e = st.files[u.rel];
-        u.file = current.s.write('incopado', u.rel, Buffer.from(await a.download('Attachment', e.attachmentId)).toString('utf8'));
-      }
-      // the rest of the promotion: every story promoted in it - not only those with conflicts - for a back-promotion, the source environment's.
-      // Never the promotion branch: while the promotion is in conflict it can still hold the target's version of what a story changed
-      const known = await L.promotionStories(a, st.id).catch(() => []);
-      stories = W.precheckStories(known, st.files);
-      const pattern = vscode.workspace.getConfiguration('cmr').get('repo.featureBranch', 'feature/{story}');
-      if (info.back && info.sourceBranch) branches = [info.sourceBranch];
-      else {
-        for (const name of stories) {
-          const rec = known.find(k => k.name === name);
-          const fb = rec ? await L.featureBranch(a, rec, pattern).catch(() => null) : null;
-          const b = fb ? fb.branch : pattern.split('{story}').join(name);
-          if (!branches.includes(b)) branches.push(b);
-        }
-      }
+    let rows = [], branches = [], stories = [], localOrgs = [], creds = [], shared = [];
+    // what Copado said at this fetch - the promotion's changes, its stories and branches, the logins: kept until Refresh
+    const kept = st.pcFacts && st.pcFacts.syncedAt === st.syncedAt && Array.isArray(st.pcFacts.rows) ? st.pcFacts : null;
+    if (kept) {
+      rows = kept.rows.slice(); branches = kept.branches.slice(); stories = (kept.stories || []).slice(); creds = kept.creds || []; shared = (kept.shared || []).slice();
       try { localOrgs = await h.orgList(c, h.projectRoot()); } catch (e) { /* asked below */ }
-      creds = await h.credentialsFor(a, [st.toId].filter(Boolean), localOrgs);
-    });
+      // a resolution made in Copado's editor: the copy kept, read again only when none is
+      for (const u of used.filter(x => x.copado)) { const e = st.files[u.rel], f = current.s.file('incopado', u.rel); u.file = fs.existsSync(f) ? f : current.s.write('incopado', u.rel, Buffer.from(await a.download('Attachment', e.attachmentId)).toString('utf8')); }
+      say('Using what Copado said at the last fetch \u2013 Refresh asks again');
+    } else {
+    await withCancel({ title: 'Getting ready for the pre-check of ' + st.name }, async () => {
+        // the promotion's own component list, if Copado attached one
+        try {
+          const links = await a.query("SELECT ContentDocument.Title, ContentDocument.LatestPublishedVersionId, ContentDocument.CreatedDate FROM ContentDocumentLink WHERE LinkedEntityId = '" +
+            String(st.id).replace(/[^A-Za-z0-9]/g, '') + "'");
+          const list = links.map(l => l.ContentDocument || {}).filter(d => /promotion changes/i.test(d.Title || '')).sort((x, y) => String(y.CreatedDate).localeCompare(String(x.CreatedDate)));
+          if (list[0]) rows = JSON.parse((await a.download('ContentVersion', list[0].LatestPublishedVersionId)).toString('utf8'));
+        } catch (e) { h.output.appendLine('copado: no promotion change list (' + e.message + ') - checking the resolved files on their own'); }
+        if (!Array.isArray(rows)) rows = [];
+        for (const u of used) {
+          const comp = W.componentOf(u.rel);
+          if (comp && !rows.some(r => r.t === comp.type && W.decodeName(r.n) === comp.name)) rows.push({ t: comp.type, n: comp.name, a: 'Add' });
+        }
+        // a resolution made in Copado's editor is used as Copado holds it
+        for (const u of used.filter(x => x.copado)) {
+          const e = st.files[u.rel];
+          u.file = current.s.write('incopado', u.rel, Buffer.from(await a.download('Attachment', e.attachmentId)).toString('utf8'));
+        }
+        // the rest of the promotion: every story promoted in it - not only those with conflicts - for a back-promotion, the source environment's.
+        // Never the promotion branch: while the promotion is in conflict it can still hold the target's version of what a story changed
+        const known = await L.promotionStories(a, st.id).catch(() => []);
+        stories = W.precheckStories(known, st.files);
+        // B7: what more than one story of the promotion changed - each is read from one story's branch, which the run says
+        try { shared = L.forecast(await L.storyComponents(a, known, [])).map(x => ({ t: x.type, n: x.name, stories: x.stories })); } catch (e) { shared = []; }
+        const pattern = vscode.workspace.getConfiguration('cmr').get('repo.featureBranch', 'feature/{story}');
+        if (info.back && info.sourceBranch) branches = [info.sourceBranch];
+        else {
+          for (const name of stories) {
+            const rec = known.find(k => k.name === name);
+            const fb = rec ? await L.featureBranch(a, rec, pattern).catch(() => null) : null;
+            const b = fb ? fb.branch : pattern.split('{story}').join(name);
+            if (!branches.includes(b)) branches.push(b);
+          }
+        }
+        try { localOrgs = await h.orgList(c, h.projectRoot()); } catch (e) { /* asked below */ }
+        creds = await h.credentialsFor(a, [st.toId].filter(Boolean), localOrgs);
+      });
+      const now = current.s.load(); now.pcFacts = { syncedAt: st.syncedAt, rows: rows.slice(), branches: branches.slice(), stories: (stories || []).slice(), creds, shared }; current.s.save(now);
+    }
     run.steps.gather = 'done';
     run.branches = branches;
-    say('Collected ' + rows.length + ' component' + (rows.length === 1 ? '' : 's') + '; the rest from ' + (branches.join(', ') || 'the stories\u2019 branches'));
+    say('Collected ' + rows.length + ' committed component' + (rows.length === 1 ? '' : 's') + ' \u2013 only their own files are read, from ' + (branches.join(', ') || 'the stories\u2019 branches') + ', your resolutions on top');
     save();
-    const target = await h.orgForEnvironment(c, { credentials: creds }, st.toId, st.to, localOrgs, 'target - validated against, nothing is deployed');
-    if (!target) { finish('stopped', 'Not checked: no Salesforce login chosen for ' + (st.to || 'the destination') + '.'); save(); return; }
+    // only the files - no validation: no org to validate against is asked for
+    const target = fetchOnly ? null : await h.orgForEnvironment(c, { credentials: creds }, st.toId, st.to, localOrgs, 'target - validated against, nothing is deployed');
+    if (!target && !fetchOnly) { finish('stopped', 'Not checked: no Salesforce login chosen for ' + (st.to || 'the destination') + '.'); save(); return; }
     // borrowed from the source org, for this pre-check only: in its package, never in the story or the promotion
     const bw = st.borrow && st.borrow.items && st.borrow.items.length ? st.borrow : null;
     if (bw) for (const b of bw.items) if (!rows.some(r => r.t === b.type && W.decodeName(r.n) === b.name)) rows.push({ t: b.type, n: b.name, a: 'Add' });
     const borrowedFiles = bw ? bw.items.flatMap(b => (b.files || []).map(rel => ({ rel, file: path.join(borrowDir(), rel) }))).filter(x => fs.existsSync(x.file)) : [];
     await h.runBranchCheck({ rows, branches, name: st.name + '-precheck', api: a, pipelineId: info.pipelineId, toId: st.toId, fromId: st.fromId, environment: st.to,
-      overlay: used.map(u => ({ rel: u.rel, file: u.file })).concat(borrowedFiles), exclude: leftOut.map(x => x.rel), target, quiet: true, onEvent,
+      overlay: used.map(u => ({ rel: u.rel, file: u.file })).concat(borrowedFiles), exclude: leftOut.map(x => x.rel), target, quiet: true, onEvent, shared,
+      // D24: your changes on top; what is validated kept for the page's list; only the files when asked
+      changes: W.changesFor(current.s), fetchOnly: !!fetchOnly,
+      onContents: list => { const now = current.s.load(); now.pcContents = list; current.s.save(now); },
       label: 'pre-check of ' + st.name + (leftOut.length ? ' (' + leftOut.length + ' not resolved yet, left out)' : '') + (bw ? ' with ' + bw.items.length + ' borrowed from ' + (st.from || 'the source') : ''),
       meta: { source: 'pre-check', promotion: st.name, stories } });
     finish('stopped', 'Validation stopped before Salesforce answered.');
@@ -842,10 +1104,7 @@ async function validateBranch() {
 
 /* ------------------------------------------------------------ Copado's deployment, followed */
 
-let watchTimer = null;
 let jobTrees = null, jobTreesOrg = null;
-
-function stopWatch() { if (watchTimer) clearTimeout(watchTimer); watchTimer = null; }
 
 /** Reads the promotion's job records once; keeps polling, read-only, while a job runs. */
 /**
@@ -853,7 +1112,15 @@ function stopWatch() { if (watchTimer) clearTimeout(watchTimer); watchTimer = nu
  * (src/lifecycle.js) - with the story each came from. Read once, read-only; where each stands is worked
  * out with the page's state (componentsView), so it follows the conflicts and the pre-check as they change.
  */
-async function readComponents() {
+/** The Components tab: what Copado said, kept until Refresh - not asked again each time the tab opens. */
+async function readComponents(p) {
+  if (!current) return;
+  const st = current.s.load(), c0 = current.components;
+  if (!(p && p.force) && c0 && !c0.loading && !c0.error && c0.syncedAt && c0.syncedAt === st.syncedAt) return;
+  await readComponentsNow();
+  if (current && current.components && !current.components.loading && !current.components.error) current.components.syncedAt = st.syncedAt;
+}
+async function readComponentsNow() {
   if (!current) return;
   const c = needOrg();
   if (!c) return;
@@ -908,7 +1175,7 @@ async function readJobs(opts) {
   const id = current.promotion.id;
   // asked for: a notification at the bottom; the polling while a job runs stays quiet
   const quietly = fn => fn();
-  const shown = fn => vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Checking how ' + current.promotion.name + ' is going in Copado' }, fn);
+  const shown = fn => withCancel({ title: 'Checking how ' + current.promotion.name + ' is going in Copado' }, fn);
   try {
     // inside the try: an expired login while following is said on the tab, not lost
     const a = await api(c);
@@ -918,15 +1185,13 @@ async function readJobs(opts) {
       return { snap: sn, errors: sn.failed ? await J.errorsOf(a, sn) : [] };
     });
     if (!current || current.promotion.id !== id) return;
-    current.jobs = { at: new Date().toISOString(), snap, errors: withResolutions(errors), objects: jobTrees.map(t => t.obj), watching: snap.running, error: null };
+    current.jobs = { at: new Date().toISOString(), snap, errors: withResolutions(errors), objects: jobTrees.map(t => t.obj), error: null };
     await untickIfValidated(snap).catch(e => h.output.appendLine('copado: could not untick Re-create promotion branch - ' + e.message));
   } catch (e) {
-    if (current) current.jobs = { at: new Date().toISOString(), snap: null, errors: [], objects: [], watching: false, error: e.message };
+    if (current) current.jobs = { at: new Date().toISOString(), snap: null, errors: [], objects: [], error: e.message };
   }
+  // 6.0 (D8): read once - for Re-create promotion branch - never followed
   changed.fire();
-  stopWatch();
-  const every = Math.max(5, Number(vscode.workspace.getConfiguration('cmr').get('copado.watchSeconds', 15)) || 15);
-  if (current && current.jobs && current.jobs.watching && !(opts && opts.once)) watchTimer = setTimeout(() => readJobs({ notify: false }).catch(() => {}), every * 1000);
 }
 
 /** Each component error with the promotion's conflict file for that component, when there is one - the resolution to look at. */
@@ -936,14 +1201,6 @@ function withResolutions(errors) {
   const byComp = new Map();
   for (const rel of Object.keys(st.files)) { const c = W.componentOf(rel); if (c) byComp.set((c.type + '|' + c.name).toLowerCase(), rel); }
   return errors.map(e => Object.assign({}, e, { resolution: byComp.get((e.type + '|' + W.decodeName(e.fullName)).toLowerCase()) || null }));
-}
-
-/** The deployment's component errors in Deploy Check, mapped to files with the fix advice. */
-async function jobErrors() {
-  if (!current || !current.jobs || !current.jobs.errors.length) { vscode.window.showInformationMessage('No component errors in Copado\u2019s deployment of this promotion.'); return; }
-  const mapped = await h.showCopadoErrors(current.jobs.errors, { label: 'Copado\u2019s deployment of ' + current.promotion.name, environment: current.promotion.to });
-  current.jobs.mapped = mapped.map((m, i) => Object.assign({}, m, { resolution: current.jobs.errors[i] && current.jobs.errors[i].resolution }));
-  changed.fire();
 }
 
 /* ------------------------------------------------------------ Copado */
@@ -961,7 +1218,6 @@ async function close() {
     detail: 'Removes .copado/promotions/' + name + ' - the fetched files, your resolutions and the upload log. Nothing in Copado changes.' }, 'Close and delete');
   if (ok !== 'Close and delete') return;
   fs.rmSync(current.s.dir, { recursive: true, force: true });
-  stopWatch();
   current = null;
   changed.fire();
 }
@@ -986,25 +1242,45 @@ async function snapshot() {
       const { ready, held } = W.readyFiles(current.s, st, libs);
       const open = Object.values(st.files).filter(e => !['uploaded', 'copado'].includes(e.state)).length;
       out.current = { promotion: Object.assign({}, current.promotion, { status: current.promotion.status }), state: st, info: current.info || null, precheck: st.precheck || null, borrow: st.borrow || null, borrowList: current.borrowList || null,
-        jobs: current.jobs ? { at: current.jobs.at, watching: current.jobs.watching, error: current.jobs.error, objects: current.jobs.objects, errors: current.jobs.errors, mapped: current.jobs.mapped || null,
+        jobs: current.jobs ? { at: current.jobs.at, error: current.jobs.error, objects: current.jobs.objects, errors: current.jobs.errors, mapped: current.jobs.mapped || null,
           jobs: current.jobs.snap ? current.jobs.snap.jobs.map(slim) : [], running: current.jobs.snap ? current.jobs.snap.running : false, failed: current.jobs.snap ? current.jobs.snap.failed : false, finished: current.jobs.snap ? current.jobs.snap.finished : false } : null,
         plan: { ready: ready.map(x => ({ rel: x.rel, how: x.entry.revising ? 'replaces the one in Copado' : x.entry.state === 'auto' ? 'auto' : 'yours', revising: !!x.entry.revising, warn: x.warn || null })), held,
           last: open === ready.length && ready.length > 0 && !ready.some(x => x.entry.revising), revised: ready.filter(x => x.entry.revising).length,
           checks: uploadChecks(current.s, st, ready, held) },
+        // D24: what the pre-check validates - each file where it came from, your changes over it
+        pc: (() => { const c = W.changes(current.s), seen = new Set(), list = [];
+          for (const x of st.pcContents || []) { if (x.origin === 'removed') continue; seen.add(x.rel); list.push({ rel: x.rel, origin: c.removed.includes(x.rel) ? 'removed' : c.files[x.rel] || x.origin }); }
+          for (const [rel, kind] of Object.entries(c.files)) if (!seen.has(rel)) { seen.add(rel); list.push({ rel, origin: kind }); }
+          for (const rel of c.removed) if (!seen.has(rel)) list.push({ rel, origin: 'removed' });
+          return { fetched: !!(st.pcContents && st.pcContents.length), list, counts: { added: Object.values(c.files).filter(k => k === 'added').length, edited: Object.values(c.files).filter(k => k === 'edited').length, removed: c.removed.length } }; })(),
+        // D18: the files that open in VS Code's own editor - their panel says so
+        native: Object.keys(st.files).filter(rel => !['copado', 'copadoOnly'].includes(st.files[rel].kind === 'copado' ? 'copado' : st.files[rel].state) && opensNatively(rel)),
         // resolutions in Copado that a deployment would trip on: not well-formed, or named by Copado's latest errors
         health: W.uploadedHealth(current.s, st, libs),
         flagged: (current.jobs && current.jobs.errors || []).filter(e => e.resolution).reduce((m, e) => { (m[e.resolution] = m[e.resolution] || []).push(e.problem); return m; }, {}),
-        canUndo: !!W.lastBatch(current.s),
+        canUndo: !!W.lastBatch(current.s), uploading: current.uploading || null,
         components: componentsView(st, current.components) };
     }
   }
   return out;
 }
 
+// 6.3: what the side bar draws - src/features/sideState.js
+let sideMod = null;
+const sideState = () => (sideMod || (sideMod = require('./src/features/sideState').create({ current: () => current, h: () => h, ctx: () => ctx }))).sideState();
+
 /** A job record for the page: what it is, how far, any error - and its children the same way. */
 function slim(x) {
   return { id: x.id, name: x.name, kind: x.kind, status: x.status, state: x.state, progress: x.progress, error: x.error ? String(x.error).slice(0, 400) : '', type: x.type, created: x.created, modified: x.modified,
     children: (x.children || []).map(slim) };
+}
+
+/** A long action's notification has Cancel: whatever it is waiting on - the CLI, Copado - is stopped. */
+function withCancel(o, fn) {
+  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: o.title, cancellable: true }, (progress, token) => {
+    if (token && token.onCancellationRequested) token.onCancellationRequested(() => require('./src/core/net/cancel').cancel());
+    return fn(progress, token);
+  });
 }
 
 /** The page's actions. */
@@ -1013,15 +1289,26 @@ function slim(x) {
  * say - is told so instead of starting it again. Quick local actions are not
  * held up.
  */
-const ONE_AT_A_TIME = { open: 'opening the promotion', refresh: 'checking for updates', upload: 'saving to Copado', undo: 'undoing the upload',
+const ONE_AT_A_TIME = { pcFetch: 'getting the pre-check\u2019s files', open: 'opening the promotion', refresh: 'checking for updates', upload: 'saving to Copado', undo: 'undoing the upload',
   validateBranch: 'validating the promotion branch', revise: 'getting the resolution from Copado', recreate: 'changing Re-create promotion branch', readiness: 'the readiness report' };
 let busyWith = null;
 
 async function act(name, p) {
   if (ONE_AT_A_TIME[name]) {
-    if (busyWith) { vscode.window.showInformationMessage('Still busy with ' + busyWith + ' - one moment.'); return; }
+    if (busyWith) {
+      // still running - its notification closed, perhaps: Cancel here too
+      const what = busyWith;
+      vscode.window.showInformationMessage('Still busy with ' + what + '.', 'Cancel it').then(c => {
+        if (c !== 'Cancel it') return;
+        // stopped what it waits on - or, nothing to stop, the page freed: it can always be cleared
+        if (!require('./src/core/net/cancel').cancel() && busyWith === what) busyWith = null;
+      });
+      return;
+    }
     busyWith = ONE_AT_A_TIME[name];
-    try { return await actOnce(name, p); } finally { busyWith = null; }
+    try { return await actOnce(name, p); }
+    catch (e) { if (e && e.cancelled) { vscode.window.showInformationMessage('Cancelled ' + busyWith + '.'); return; } throw e; }
+    finally { busyWith = null; }
   }
   return actOnce(name, p);
 }
@@ -1033,22 +1320,35 @@ async function actOnce(name, p) {
     case 'refresh': return refresh();
     case 'review': return review(rel);
     case 'accept': return accept(rel);
+    case 'useFeature': return useSide(rel, 'feature');
+    case 'keepTarget': return useSide(rel, 'target');
+    case 'acceptMany': return actions().acceptMany(Array.isArray(p.rels) ? p.rels.map(String) : []);
+    case 'useSideMany': return actions().useSideMany(Array.isArray(p.rels) ? p.rels.map(String) : [], p.side === 'feature' ? 'feature' : 'target');
     case 'compare': return compare(rel);
     case 'reset': return reset(rel);
     case 'copy': return copy(rel);
     case 'undo': return undoUpload();
     case 'precheck': return precheck();
+    case 'pcFetch': return precheck(true);
+    // D24: what the pre-check validates - your changes
+    case 'pcAddFile': return pcAddFile();
+    case 'pcEdit': return pcEdit(String(p.rel || ''));
+    case 'pcDiff': return pcDiff(String(p.rel || ''));
+    case 'pcRemove': return pcChange(String(p.rel || ''), 'remove');
+    case 'pcUndo': return pcChange(String(p.rel || ''), 'undo');
+    case 'pcSaveFiles': return pcSaveFiles();
+    case 'pcPackage': return pcPackage();
+    case 'pcCopyRemoved': return pcCopyRemoved();
+    case 'pcReport': return pcReport();
     case 'borrow': return borrow(p.items || []);
     case 'unborrow': return unborrow(String(p.key || ''));
     case 'unborrowAll': return unborrowAll();
     case 'borrowList': return borrowList(String(p.type || ''), String(p.q || ''));
     case 'validateBranch': return validateBranch();
-    case 'jobs': return readJobs({ notify: true });
-    case 'components': return readComponents();
+    case 'components': return readComponents(p);
     case 'revise': return revise(rel);
     case 'recreate': return setRecreate(!!p.value);
-    case 'upload': return uploadAll({ confirmed: true, status: !!p.status, recreate: !!p.recreate });
-    case 'jobErrors': return jobErrors();
+    case 'upload': return uploadAll({ confirmed: true, status: !!p.status, recreate: !!p.recreate, only: p.only ? String(p.only) : null });
     case 'copyMissing': return copyMissing();
     case 'exportMissing': return exportMissing();
     case 'reviewReport': return reviewReport();
@@ -1059,8 +1359,9 @@ async function actOnce(name, p) {
     case 'cleanStorage': return vscode.commands.executeCommand('cmr.storage.clean');
     case 'pageDiagnostics': return pageDiagnostics();
     case 'close': return close();
-    case 'home': stopWatch(); current = null; changed.fire(); return;
-    case 'stopWatch': stopWatch(); return;
+    case 'home': current = null; changed.fire(); return;
+    // 6.0 (D8): Copado's jobs, read once - to untick Re-create promotion branch once Copado has validated; never followed
+    case 'jobs': return readJobs({ notify: true, once: true });
     default: return;
   }
 }
@@ -1068,4 +1369,4 @@ async function actOnce(name, p) {
 /** The working folders in use: the promotion open on the page. */
 function openDirs() { return current && current.s && current.s.dir ? [current.s.dir] : []; }
 
-module.exports = { openDirs, activate, promotionRef, snapshot, act, onChange: f => changed.event(f), fire: () => changed.fire(), componentsView };
+module.exports = { sideState, openDirs, activate, promotionRef, snapshot, act, onChange: f => changed.event(f), fire: () => changed.fire(), componentsView };

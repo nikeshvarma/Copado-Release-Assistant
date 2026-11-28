@@ -2,7 +2,7 @@
 /* The real merge editor page in a browser (Playwright), with this script playing VS Code's part - for test/browser.js. */
 // the real merge editor page in a browser, with this script playing VS Code's part
 const path = require('path'), fs = require('fs');
-const MP = require('../src/mergePanel');
+const MP = require('../src/core/merge/mergePanel');
 // Playwright from npm (npm install --no-save playwright), or from where PLAYWRIGHT points
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
 const media = p => ({ fsPath: path.join(__dirname, '..', 'media', p) });
@@ -35,7 +35,7 @@ async function run(o, script, opts) {
   await p.exposeFunction('__toHost', async m => {
     sent.push(m);
     const reply = r => p.evaluate(r => window.postMessage(r, '*'), r);
-    if (m.type === 'ready') await reply({ type: 'init', title: (o.plain ? 'Compare' : 'Merge') + ' \u00b7 ' + o.file, labels: o.labels, theirs: o.theirs, short: o.short, mode: 'order', text, savedText: o.savedText || null, starts: o.starts || null, start: o.start || null, hideIdentical: !!o.hideIdentical, language: o.language || 'xml', plain: !!o.plain, gitLabels: o.gitLabels || null, unionKind: o.unionKind || null, tidy: !o.language && require('../src/mergeStart').ADDITIVE.has(o.typeName), marks: MP.forPage(MP.marksFor(o, text, 'order'), true, o), versions: MP.versionsOf(o), conflicts: o.conflictsFor ? o.conflictsFor(text) : [] });
+    if (m.type === 'ready') await reply({ type: 'init', title: (o.plain ? 'Compare' : 'Merge') + ' \u00b7 ' + o.file, labels: o.labels, theirs: o.theirs, short: o.short, mode: 'order', text, savedText: o.savedText || null, starts: o.starts || null, start: o.start || null, hideIdentical: !!o.hideIdentical, language: o.language || 'xml', plain: !!o.plain, gitLabels: o.gitLabels || null, unionKind: o.unionKind || null, unionFile: !!o.unionFile, wholeFile: !!o.wholeFile, why: o.why || null, tidy: !o.language && require('../src/core/merge/mergeStart').ADDITIVE.has(o.typeName), marks: MP.forPage(MP.marksFor(o, text, 'order'), true, o), versions: MP.versionsOf(o), conflicts: o.conflictsFor ? o.conflictsFor(text) : [] });
     // VS Code's clipboard, as the extension answers it
     else if (m.type === 'clipboard') state.clip = m.text;
     else if (m.type === 'paste') {
@@ -50,7 +50,7 @@ async function run(o, script, opts) {
     else if (m.type === 'review') { if ('regions' in m) o.regions = m.regions || null; if (o.code) o.code.reviewed.add(String(m.id)); if (typeof m.text === 'string') text = m.text; await reply({ type: 'marks', seq: m.seq, marks: MP.forPage(MP.marksFor(o, text, 'order'), m.type === 'codeView', o), conflicts: [] }); }
     else if (m.type === 'dedupe') {
       // as the extension does: the duplicates found, the copies taken out (identical ones - no question here)
-      const X = require('../src/xmlParser'), D = require('../src/duplicates');
+      const X = require('../src/core/xml/xmlParser'), D = require('../src/core/metadata/duplicates');
       const d = X.parse(String(m.text)), f = D.findDuplicates(d, {}).filter(x => x.kind !== 'duplicate-single');
       let out = String(m.text);
       for (const r of D.dedupeEdits(d, f, 'first').sort((a, b) => b.start - a.start)) out = out.slice(0, r.start) + out.slice(r.end);
@@ -58,7 +58,7 @@ async function run(o, script, opts) {
     }
     else if (m.type === 'format') {
       // as the extension does: Salesforce's order, duplicates left alone
-      const X = require('../src/xmlParser'), F = require('../src/formatter');
+      const X = require('../src/core/xml/xmlParser'), F = require('../src/core/metadata/formatter');
       const d = X.parse(String(m.text));
       await reply(d.root && !(d.errors && d.errors.length) ? { type: 'formatted', seq: m.seq, side: m.side, text: F.format(d, { eol: '\n', removeDuplicates: false }) } : { type: 'formatted', seq: m.seq, side: m.side, error: 'Not valid XML - fix it first' });
     }
@@ -83,7 +83,7 @@ async function runPage(state, script, opts) {
     p.on('pageerror', e => errors.push(String(e)));
     await p.setContent('<!doctype html><html><head><style>' + fs.readFileSync(path.join(__dirname, '..', 'media', 'page.css'), 'utf8') + '</style></head><body data-logo=""><div id="app"></div>' +
       '<script>window.sent = []; window.acquireVsCodeApi = () => ({ postMessage: m => window.sent.push(m), setState() {}, getState: () => (' + JSON.stringify(opts.saved || {}) + ') });</script>' +
-      '<script>' + fs.readFileSync(path.join(__dirname, '..', 'media', 'page.js'), 'utf8') + '</script></body></html>');
+      '<script>' + fs.readFileSync(path.join(__dirname, '..', 'media', 'page-compare.js'), 'utf8') + '</script><script>' + fs.readFileSync(path.join(__dirname, '..', 'media', 'page.js'), 'utf8') + '</script></body></html>');
     const push = d => p.evaluate(dd => window.postMessage({ type: 'state', data: dd }, '*'), d);
     await push(state);
     await p.waitForTimeout(150);

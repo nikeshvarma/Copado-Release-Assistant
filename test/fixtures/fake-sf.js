@@ -8,6 +8,16 @@ const a = process.argv.slice(2);
 const flag = n => { const i = a.indexOf(n); return i === -1 ? undefined : a[i + 1]; };
 const json = a.indexOf('--json') !== -1;
 const cmd = a.filter(x => !x.startsWith('-')).slice(0, 3).join(' ');
+// a CLI that never answers - for the limit and Cancel
+if (process.env.FAKE_SF_HANG) { setInterval(() => {}, 1000); return; }
+// as the Salesforce CLI does: retrieving or deploying in a project whose package folder does not exist is refused
+if (/^project (retrieve|deploy)/.test(cmd)) {
+  try {
+    const proj = JSON.parse(require('fs').readFileSync(require('path').join(process.cwd(), 'sfdx-project.json'), 'utf8'));
+    const gone = (proj.packageDirectories || []).map(d => d.path).find(d => !require('fs').existsSync(require('path').join(process.cwd(), d)));
+    if (gone) { process.stdout.write(JSON.stringify({ status: 1, name: 'MissingPackageDirectoryError', message: 'The path "' + gone + '", specified in sfdx-project.json, does not exist. Be sure this directory is included in your project root.' })); process.exit(1); }
+  } catch (e) { /* no project file: as before */ }
+}
 const done = (o, code) => { if (json) process.stdout.write(JSON.stringify(o)); process.exit(code); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const say = t => process.stdout.write(t);
@@ -49,6 +59,8 @@ const say = t => process.stdout.write(t);
   // a retrieve that writes what the manifest names, as source files - when a test asks for it
   if (cmd === 'project retrieve start' && process.env.FAKE_SF_WRITE) {
     const fs = require('fs'), path = require('path');
+    const parentIgnore = (() => { if (fs.existsSync(path.join(process.cwd(), '.forceignore'))) return false; for (let d = path.dirname(process.cwd()); d !== path.dirname(d); d = path.dirname(d)) if (fs.existsSync(path.join(d, '.forceignore'))) return true; return false; })();
+    if (parentIgnore) { process.stdout.write(JSON.stringify({ status: 0, result: { success: true, files: [] } })); process.exit(0); }
     const xml = fs.readFileSync(path.resolve(process.cwd(), flag('--manifest')), 'utf8');
     for (const [, body] of xml.matchAll(/<types>([\s\S]*?)<\/types>/g)) {
       const type = /<name>([^<]+)<\/name>/.exec(body)[1];

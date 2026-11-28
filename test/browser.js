@@ -177,9 +177,10 @@ ok('cut, copy and paste through VS Code\u2019s clipboard - never twice, even whe
   }, { nativeToo: true });
 });
 
-ok('a click on a row between lines - struck-through lines, a change\u2019s header - puts you in the editor on the line after it', async () => {
+ok('a click on a row between lines - a removal\u2019s gap, a change\u2019s header - puts you in the editor on the line after it', async () => {
   await run(Object.assign({}, qa, { text: PF, start: 'feature' }), async (p, h) => {
-    const z = await (await p.$('#right .zone.ghost')).boundingBox();
+    // 6.5: a removal beside its lines is a red gap, not a struck copy
+    const z = await (await p.$('#right .zone.pad.del, #right .zone.ghost')).boundingBox();
     await p.mouse.click(z.x + 100, z.y + 10); await p.waitForTimeout(200);
     await p.keyboard.type('x');
     await eventually(() => assert.notStrictEqual(h.text(), PF, 'typing went into the file'));
@@ -230,7 +231,7 @@ ok('Hide identical: runs of identical lines folded on both sides, the panes leve
       const shown = await p.evaluate(() => ['#left', '#right'].map(s => [...document.querySelectorAll(s + ' .zone.fold')].filter(z => { const r = z.getBoundingClientRect(); return r.height > 0 && z.parentElement && getComputedStyle(z.parentElement).display !== 'none'; }).length));
       assert.deepStrictEqual(shown, [f.left, f.right.length], 'every fold row shown');
       assert.ok(f.right.every(t => /^\d+ hidden lines$/.test(t)), JSON.stringify(f.right));
-      assert.strictEqual(await p.$$eval('#right .fold-m svg', x => x.length), f.right.length, 'the expand arrows in the line-number column');
+      assert.strictEqual(await p.$$eval('#right .fold-m .ci', x => x.length), f.right.length, 'the expand arrows in the line-number column');
     });
     await eventually(() => assert.ok(h.sent.some(m => m.type === 'pref' && m.hideIdentical === true), 'remembered'));
     // the first change, its rows and its context, level in both panes
@@ -315,11 +316,12 @@ ok('a duplicate you add is marked on its lines - a row, a margin mark, an underl
 ok('a button whose lines you just changed does nothing, and says so; one Save and close; every button the same drawn icon', async () => {
   const mine = page(TEAM('required') + REG + APP + OWN);
   await run(Object.assign({}, base, { text: mine }), async (p, h) => {
-    assert.deepStrictEqual(await p.$$eval('.top button', bs => bs.map(b => b.id)), ['prev', 'next', 'viewBtn', 'saveClose', 'moreBtn'], 'Save & Close, no Save button; More at the far right');
+    assert.deepStrictEqual(await p.$$eval('.top button', bs => bs.map(b => b.id)), ['prev', 'next', 'keepT', 'useF', 'viewBtn', 'saveClose', 'moreBtn'], 'Save & Close, no Save button; More at the far right; Keep target file and Use feature file before View - the panels in View (6.5)');
     assert.strictEqual(await p.$eval('#saveClose', b => b.textContent), 'Save & Close');
     assert.ok(/^\d+ of \d+$/.test(await p.$eval('#pos', e => e.textContent)), 'where you are among the changes');
-    const icons = await p.$$eval('.acts .ib', bs => bs.map(b => { const s = b.querySelector('svg'); return s ? [s.getAttribute('width'), b.textContent] : null; }));
-    assert.ok(icons.length && icons.every(i => i && i[0] === '14' && i[1]), 'an icon and its word: ' + JSON.stringify(icons));
+    // 6.0: codicons - one font, one size
+    const icons = await p.$$eval('.acts .ib', bs => bs.map(b => { const s = b.querySelector('.ci'); return s ? [getComputedStyle(s).fontSize, b.textContent] : null; }));
+    assert.ok(icons.length && icons.every(i => i && i[0] === '14px' && i[1]), 'an icon and its word: ' + JSON.stringify(icons));
     // change the edited line, and click its Use target before the marks catch up
     await p.evaluate(() => {
       const ed = window.monaco.editor.getEditors().find(e => !e.getOption(window.monaco.editor.EditorOption.readOnly));
@@ -435,7 +437,7 @@ ok('a permission set: Format and Order Metadata and Remove Duplicate Entries in 
   const mine = ps(fp('A.a__c') + fp('A.b__c')), dupd = ps(fp('A.a__c') + fp('A.b__c') + fp('A.a__c'));
   await run({ labels: { target: 'Target branch (HEAD)', merged: 'Your resolution' }, theirs: 'the feature branch', typeName: 'PermissionSet', file: 'P.permissionset-meta.xml', target: mine, incoming: mine, text: dupd }, async (p, h) => {
     await p.click('#right .view-lines', { button: 'right' });
-    assert.deepStrictEqual(await p.$$eval('#menu .mi span:first-child', n => n.map(x => x.textContent).slice(-2)), ['Format and Order Metadata', 'Remove Duplicate Entries']);
+    assert.deepStrictEqual(await p.$$eval('#menu .mi span:first-child', n => n.map(x => x.textContent).slice(-2)), ['Format and Order Metadata, your resolution', 'Remove Duplicate Entries, your resolution'], 'F5 (5.8): merging, it says where it applies');
     await p.click('#menu .mi:last-child');
     await eventually(() => assert.strictEqual(h.text(), mine, 'the copy taken out'));
     await p.click('#right .view-lines'); await p.keyboard.press('Control+z');
@@ -445,7 +447,7 @@ ok('a permission set: Format and Order Metadata and Remove Duplicate Entries in 
 });
 
 ok('a promotion\u2019s code: only the conflicts marked - both versions shown, neither in until accepted; Accept feature puts it in, Ctrl+Z takes it back; the same in two panels', async () => {
-  const CM = require('../src/codeMerge');
+  const CM = require('../src/core/merge/codeMerge');
   const f = 'public with sharing class InvoiceService {\n    private static final String SOURCE = \'Billing\';\n<<<<<<< HEAD\n    private static final Decimal TAX_RATE = 0.21;\n=======\n    private static final Decimal TAX_RATE = 0.20;\n>>>>>>> feature/US-0012345\n    public static void refund(Id invoiceId) { issueCredit(invoiceId); }\n    public static Decimal total(Decimal amount) {\n<<<<<<< HEAD\n        return amount * (1 + TAX_RATE);\n=======\n        return (amount - discountOf(amount)) * 1.2;\n>>>>>>> feature/US-0012345\n    }\n}\n';
   const T = f.replace(/<<<<<<< HEAD\n([\s\S]*?)=======\n[\s\S]*?>>>>>>> feature\/US-0012345\n/g, '$1'), F = f.replace(/<<<<<<< HEAD\n[\s\S]*?=======\n([\s\S]*?)>>>>>>> feature\/US-0012345\n/g, '$1');
   const g = CM.fromConflictFile(f);
@@ -473,7 +475,7 @@ ok('a promotion\u2019s code: only the conflicts marked - both versions shown, ne
 });
 
 ok('a conflict whose feature version is empty: it says it removes the lines; Accept feature removes them - Removed, the target\u2019s lines struck through in red; Accept all target and Accept all feature, one step each', async () => {
-  const CM = require('../src/codeMerge');
+  const CM = require('../src/core/merge/codeMerge');
   const f = 'public class A {\n    void a() {\n        x();\n<<<<<<< HEAD\n        // retry\n        retry();\n=======\n>>>>>>> feature\n    }\n    void b() {\n<<<<<<< HEAD\n        one();\n=======\n        two();\n>>>>>>> feature\n    }\n}\n';
   const g = CM.fromConflictFile(f);
   await run({ labels: { target: 'uat', merged: 'Your resolution' }, theirs: 'feature/US-0012345', short: 'the feature', typeName: null, file: 'A.cls', language: 'apex', target: f, incoming: f, text: g.text, code: { conflicts: g.conflicts, reviewed: new Map() } }, async (p, h) => {
@@ -485,12 +487,12 @@ ok('a conflict whose feature version is empty: it says it removes the lines; Acc
     assert.deepStrictEqual(await p.$$eval('#right .zone.ghost.gone .gl', n => n.map(x => x.textContent.trim())), ['// retry', 'retry();'], 'the target\u2019s lines, struck through in red - removed');
     assert.strictEqual(h.text(), g.text, 'nothing put in - the feature has nothing here');
     // every conflict at once: one step, Ctrl+Z undoes it
-    await menu(p, 'moreBtn', 'Accept all target');
+    await menu(p, 'moreBtn', 'Keep target file');
     await eventually(() => assert.ok(h.text().includes('retry();') && h.text().includes('one();') && !h.text().includes('two();')));
     await eventually(async () => assert.deepStrictEqual((await look(p)).rows, ['Resolved', 'Resolved']));
     await p.click('#right .view-lines'); await p.keyboard.press('Control+z');
     await eventually(() => assert.strictEqual(h.text(), g.text, 'Ctrl+Z: one step back'));
-    await menu(p, 'moreBtn', 'Accept all feature');
+    await menu(p, 'moreBtn', 'Use feature file');
     await eventually(() => assert.ok(h.text().includes('two();') && !h.text().includes('retry();')));
     await eventually(async () => assert.strictEqual((await look(p)).chips, '2 conflicts resolved'));
     assert.deepStrictEqual(h.errors, []);
@@ -498,7 +500,7 @@ ok('a conflict whose feature version is empty: it says it removes the lines; Acc
 });
 
 ok('three panels, Copado\u2019s own: the promotion branch\u2019s side, your resolution, the feature branch\u2019s side - named as Copado\u2019s file names them, level, the words that differ lit; \u2190 takes the feature\u2019s lines in, resolved', async () => {
-  const CM = require('../src/codeMerge');
+  const CM = require('../src/core/merge/codeMerge');
   const f = '<template>\n    <div>\n<<<<<<< HEAD\n=======\n        <p>{loadError}</p>\n        <p>{hint}</p>\n>>>>>>> origin/feature/US-0012345\n        <!-- READ -->\n<<<<<<< HEAD\n        <b class="old">Name</b>\n=======\n        <b class="new">Name</b>\n>>>>>>> origin/feature/US-0012345\n        <i>after</i>\n    </div>\n</template>\n';
   const T = f.replace(/<<<<<<< HEAD\n([\s\S]*?)=======\n[\s\S]*?>>>>>>> [^\n]*\n/g, '$1'), F = f.replace(/<<<<<<< HEAD\n[\s\S]*?=======\n([\s\S]*?)>>>>>>> [^\n]*\n/g, '$1');
   const g = CM.fromConflictFile(f);
@@ -529,7 +531,7 @@ ok('three panels, Copado\u2019s own: the promotion branch\u2019s side, your reso
 });
 
 ok('two panels: each version once - the target\u2019s on the left, where it is, Accept target beside it; the feature\u2019s under the conflict, the words that differ lit; level; an addition left out says so, struck through in grey', async () => {
-  const CM = require('../src/codeMerge');
+  const CM = require('../src/core/merge/codeMerge');
   const f = 'public class A {\n    void a() {\n<<<<<<< HEAD\n        logic = \'and\';\n=======\n        logic = \'1 AND NOT 2\';\n>>>>>>> origin/feature/US-0012345\n    }\n<<<<<<< HEAD\n=======\n    // Setup helpers\n>>>>>>> origin/feature/US-0012345\n    void b() {\n    }\n}\n';
   const T = f.replace(/<<<<<<< HEAD\n([\s\S]*?)=======\n[\s\S]*?>>>>>>> [^\n]*\n/g, '$1'), F = f.replace(/<<<<<<< HEAD\n[\s\S]*?=======\n([\s\S]*?)>>>>>>> [^\n]*\n/g, '$1');
   const g = CM.fromConflictFile(f);
@@ -560,7 +562,7 @@ ok('two panels: each version once - the target\u2019s on the left, where it is, 
 });
 
 ok('three panels, a removal: the feature\u2019s side says it removes the lines; accepted, the resolution says Removed - struck through in red under its row; level throughout', async () => {
-  const CM = require('../src/codeMerge');
+  const CM = require('../src/core/merge/codeMerge');
   const f = 'public class A {\n    void a() {\n        x();\n<<<<<<< HEAD\n        // retry\n        retry();\n=======\n>>>>>>> origin/feature/US-0012345\n    }\n    void b() {\n    }\n}\n';
   const T = f.replace(/<<<<<<< HEAD\n([\s\S]*?)=======\n[\s\S]*?>>>>>>> [^\n]*\n/g, '$1'), F = f.replace(/<<<<<<< HEAD\n[\s\S]*?=======\n([\s\S]*?)>>>>>>> [^\n]*\n/g, '$1');
   const g = CM.fromConflictFile(f);
@@ -573,14 +575,15 @@ ok('three panels, a removal: the feature\u2019s side says it removes the lines; 
     await eventually(async () => assert.deepStrictEqual(await p.$$eval('#right .zone.head b', n => n.map(x => x.textContent.split(' \u00b7 ')[0])), ['Removed']));
     assert.deepStrictEqual(await p.$$eval('#right .zone.ghost.gone .gl', n => n.map(x => x.textContent.trim())), ['// retry', 'retry();']);
     // under its row, not above it
-    assert.ok(await p.evaluate(() => { const row = document.querySelector('#right .zone.head'), st = document.querySelector('#right .zone.ghost.gone'); return row.getBoundingClientRect().top < st.getBoundingClientRect().top; }));
+    // the struck lines are laid out a moment after the row appears: waited for, never measured before they are placed
+    await eventually(async () => assert.ok(await p.evaluate(() => { const row = document.querySelector('#right .zone.head'), st = document.querySelector('#right .zone.ghost.gone'); return !!(row && st) && row.getBoundingClientRect().top < st.getBoundingClientRect().top; }), 'the row above its struck lines'));
     assert.ok(flat(await level()), 'still level: ' + JSON.stringify(await level()));
     assert.deepStrictEqual(h.errors, []);
   });
 });
 
 ok('a version of thousands of lines: one panel shows its first 300 and how many more - accepting it still takes it whole', async () => {
-  const CM = require('../src/codeMerge');
+  const CM = require('../src/core/merge/codeMerge');
   let big = ''; for (let i = 0; i < 2000; i++) big += '    <fieldPermissions><field>Obj__c.F' + i + '__c</field></fieldPermissions>\n';
   const f = '<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">\n<<<<<<< HEAD\n' + big + '=======\n    <label>A</label>\n>>>>>>> origin/feature/US-0012345\n</PermissionSet>\n';
   const T = f.replace(/<<<<<<< HEAD\n([\s\S]*?)=======\n[\s\S]*?>>>>>>> [^\n]*\n/g, '$1'), F = f.replace(/<<<<<<< HEAD\n[\s\S]*?=======\n([\s\S]*?)>>>>>>> [^\n]*\n/g, '$1');
@@ -595,7 +598,7 @@ ok('a version of thousands of lines: one panel shows its first 300 and how many 
 });
 
 ok('a permission set: one that grants less offers target or feature, never both - in every layout; one that did not join never offers the feature\u2019s, nor Accept all feature', async () => {
-  const CM = require('../src/codeMerge');
+  const CM = require('../src/core/merge/codeMerge');
   const fp = (f, e) => '    <fieldPermissions>\n        <editable>' + e + '</editable>\n        <field>' + f + '</field>\n    </fieldPermissions>\n';
   const f = '<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">\n' + fp('A__c.Y__c', 'true') + '<<<<<<< HEAD\n' + fp('A__c.X__c', 'true') + '=======\n' + fp('A__c.X__c', 'false') + '>>>>>>> origin/feature/US-0012345\n</PermissionSet>\n';
   const T = f.replace(/<<<<<<< HEAD\n([\s\S]*?)=======\n[\s\S]*?>>>>>>> [^\n]*\n/g, '$1'), F = f.replace(/<<<<<<< HEAD\n[\s\S]*?=======\n([\s\S]*?)>>>>>>> [^\n]*\n/g, '$1');
@@ -612,13 +615,13 @@ ok('a permission set: one that grants less offers target or feature, never both 
     assert.ok(!(await titles(p)).includes('Accept feature'), 'no Accept feature');
     await p.click('#moreBtn');
     const items = await p.$$eval('#moreMenu .mi', n => n.map(x => x.textContent));
-    assert.ok(items.includes('Accept all target') && !items.includes('Accept all feature'), items.join());
+    assert.ok(items.includes('Keep target file') && !items.includes('Use feature file') && !items.some(i => /Accept all/.test(i)), items.join());
     assert.deepStrictEqual(h.errors, []);
   });
 });
 
 ok('5.1 - three panels, metadata: each row its label alone, each side its arrow alone; two stories adding their own entry get Accept both, which keeps the two', async () => {
-  const CM = require('../src/codeMerge');
+  const CM = require('../src/core/merge/codeMerge');
   const NS = 'xmlns="http://soap.sforce.com/2006/04/metadata"';
   const val = n => '                <fullName>' + n + '</fullName>\n                <default>false</default>\n                <label>' + n + '</label>\n';
   const f = '<CustomField ' + NS + '>\n    <fullName>Status__c</fullName>\n    <valueSet>\n        <valueSetDefinition>\n            <value>\n' + val('Open') + '            </value>\n            <value>\n<<<<<<< HEAD\n' + val('On Hold') + '=======\n' + val('Escalated') + '>>>>>>> origin/feature/US-0012345\n            </value>\n            <value>\n                <fullName>Closed</fullName>\n<<<<<<< HEAD\n                <default>true</default>\n=======\n                <default>false</default>\n>>>>>>> origin/feature/US-0012345\n                <label>Closed</label>\n            </value>\n        </valueSetDefinition>\n    </valueSet>\n</CustomField>\n';
@@ -641,7 +644,7 @@ ok('5.1 - three panels, metadata: each row its label alone, each side its arrow 
 });
 
 ok('5.1.1 - a row is its label alone and never runs under its buttons, in every layout; a field added before another is shown as whole new items, the existing one untouched', async () => {
-  const CM = require('../src/codeMerge');
+  const CM = require('../src/core/merge/codeMerge');
   const item = f => '            <layoutItems>\n                <behavior>Edit</behavior>\n                <field>' + f + '</field>\n            </layoutItems>\n';
   // as Copado's file has it: the block opens inside the existing item, after its <behavior>
   const odd = (fs, next) => '            <layoutItems>\n                <behavior>Edit</behavior>\n<<<<<<< HEAD\n=======\n' + fs.map(x => '                <field>' + x + '</field>\n            </layoutItems>\n            <layoutItems>\n                <behavior>Edit</behavior>\n').join('') + '>>>>>>> feature/US-0236997\n                <field>' + next + '</field>\n            </layoutItems>\n';
@@ -673,7 +676,7 @@ ok('5.1.1 - a row is its label alone and never runs under its buttons, in every 
 });
 
 ok('C5: each conflict\u2019s lines tracked by the editor - its neighbouring lines edited, it stays what it is; a choice still replaces exactly its lines; undo puts it back', async () => {
-  const CM = require('../src/codeMerge');
+  const CM = require('../src/core/merge/codeMerge');
   const f = 'public class A {\n    void a() {\n        one();\n        two();\n<<<<<<< HEAD\n        old();\n=======\n        nw();\n        more();\n>>>>>>> origin/feature/US-0012345\n        three();\n    }\n}\n';
   const T = f.replace(/<<<<<<< HEAD\n([\s\S]*?)=======\n[\s\S]*?>>>>>>> [^\n]*\n/g, '$1'), F = f.replace(/<<<<<<< HEAD\n[\s\S]*?=======\n([\s\S]*?)>>>>>>> [^\n]*\n/g, '$1');
   const g = CM.fromConflictFile(f);
@@ -708,11 +711,13 @@ ok('D2 - the box takes promotions: a story\u2019s number is said to be one, and 
 });
 
 ok('B2.11, B2.12 in every layout - a copy the target had twice, taken out: Duplicate, Keep; twice and different: the copy granting more kept, Keep its other setting instead; level', async () => {
-  const CM = require('../src/codeMerge'), U = require('../src/unionMerge'), MD = require('../src/mergeDuplicates'), { blocks } = require('../src/codeChecks');
+  const CM = require('../src/core/merge/codeMerge'), U = require('../src/core/merge/unionMerge'), MD = require('../src/core/merge/mergeDuplicates'), { blocks } = require('../src/core/merge/codeChecks');
   const fp = (f, e) => '    <fieldPermissions>\n        <editable>' + e + '</editable>\n        <field>' + f + '</field>\n    </fieldPermissions>\n';
   const conflict = '<PermissionSet xmlns="x">\n' + fp('A__c.One__c', 'true') + fp('A__c.Two__c', 'true') + '<<<<<<< HEAD\n' + fp('A__c.One__c', 'true') + fp('A__c.Three__c', 'true') + fp('A__c.Three__c', 'false') + '=======\n' + fp('A__c.Four__c', 'true') + '>>>>>>> f\n    <label>L</label>\n</PermissionSet>\n';
   const L = conflict.split(/(?<=\n)/); let T = [], F = [], i = 0; for (const b of blocks(conflict)) { T.push(...L.slice(i, b.b0), ...b.ours); F.push(...L.slice(i, b.b0), ...b.theirs); i = b.b1; } T.push(...L.slice(i)); F.push(...L.slice(i));
   const u = U.resolve(conflict, 'PermissionSet'), g = CM.fromConflictFile(u.text);
+  // F3 (5.9): the panes show the sides as the join saw them - in Salesforce's order
+  T = u.sides.ours.split(/(?<=\n)/); F = u.sides.theirs.split(/(?<=\n)/);
   assert.deepStrictEqual([u.narrowed, u.removedAt.length], [0, 2]);
   for (const view of ['onePane', 'twoPanes', 'threePanes']) {
     await run({ labels: { target: 'T', merged: 'R' }, theirs: 'f', short: 'f', typeName: 'PermissionSet', file: 'P.xml', git: true, unionKind: 'narrowed', target: T.join(''), incoming: F.join(''), text: g.text, codeView: view, gitLabels: g.labels,
@@ -729,7 +734,129 @@ ok('B2.11, B2.12 in every layout - a copy the target had twice, taken out: Dupli
   }
 });
 
-ok('a comparison - Manual, Compare: both sides editable, each formatted on its own, compared again as either changes; nothing saved, nothing merged', async () => {
+ok('copies taken out side by side: one row in every layout - Duplicate, N copies taken out, Keep all puts them all back; 6.5: red, as every removal, the reason on its row', async () => {
+  const CM = require('../src/core/merge/codeMerge'), U = require('../src/core/merge/unionMerge'), MD = require('../src/core/merge/mergeDuplicates'), { blocks } = require('../src/core/merge/codeChecks');
+  const fp = (f, ind) => ind + '<fieldPermissions>\n' + ind + '    <editable>false</editable>\n' + ind + '    <field>' + f + '</field>\n' + ind + '</fieldPermissions>\n';
+  const c = '<PermissionSet xmlns="x">\n' + fp('A__c.One__c', '    ') + '<<<<<<< HEAD\n' + fp('A__c.One__c', '') + fp('A__c.One__c', '  ') + fp('A__c.One__c', '') + '    <fieldPermissions>\n=======\n    <fieldPermissions>\n>>>>>>> f\n        <editable>true</editable>\n        <field>A__c.Two__c</field>\n    </fieldPermissions>\n</PermissionSet>\n';
+  const L = c.split(/(?<=\n)/); let T = [], F = [], i = 0; for (const b of blocks(c)) { T.push(...L.slice(i, b.b0), ...b.ours); F.push(...L.slice(i, b.b0), ...b.theirs); i = b.b1; } T.push(...L.slice(i)); F.push(...L.slice(i));
+  const u = U.resolve(c, 'PermissionSet'), g = CM.fromConflictFile(u.text);
+  T = u.sides.ours.split(/(?<=\n)/); F = u.sides.theirs.split(/(?<=\n)/);
+  for (const view of ['onePane', 'twoPanes', 'threePanes']) {
+    await run({ labels: { target: 'T', merged: 'R' }, theirs: 'f', short: 'f', typeName: 'PermissionSet', file: 'P.xml', git: true, unionKind: 'narrowed', target: T.join(''), incoming: F.join(''), text: g.text, codeView: view, gitLabels: g.labels,
+      removedDups: new Set(u.removedDups.map(d => MD.flat(d))), dupRemovedAt: u.removedAt, dupRemovedInfo: u.removedInfo, unionKept: u.kept, unionBase: g.text, code: { conflicts: g.conflicts, reviewed: new Map() } }, async (p, h) => {
+      const rows = await p.$$eval('#right .zone.head b', n => n.map(x => x.textContent));
+      assert.deepStrictEqual(rows.filter(r => /Duplicate/.test(r)), ['Duplicate \u00b7 3 copies taken out'], view + ': ' + rows.join(' | '));
+      if (view === 'twoPanes') assert.ok(await p.$$eval('#left .del', n => n.length) > 0, 'red, as every removal');
+      await p.$$eval('.acts button[title="Keep all"]', b => b[0].click());
+      await eventually(() => assert.strictEqual((h.text().match(/A__c\.One__c/g) || []).length, 4, view + ': all three back'));
+      assert.deepStrictEqual(h.errors, []);
+    });
+  }
+});
+
+ok('the Pre-check tab: a type chosen, and a search with it - only what both say', async () => {
+  const { runPage } = require('./browserHarness');
+  const d = 'force-app/main/default/';
+  const list = [[d + 'objects/Quote/validationRules/Must_Sync.validationRule-meta.xml', 'commit'], [d + 'objects/Order/validationRules/Order_Check.validationRule-meta.xml', 'commit'],
+    [d + 'objects/Quote/fields/Region__c.field-meta.xml', 'commit'], [d + 'classes/QuoteService.cls', 'commit']].map(([rel, origin]) => ({ rel, origin }));
+  const cur = { promotion: { id: 'P1', name: 'P0001', status: 'Merge Conflict' }, state: { name: 'P0001', from: 'qa', to: 'uat', syncedAt: new Date().toISOString(), events: [], files: {} },
+    plan: { ready: [], held: [], last: false, revised: 0 }, canUndo: false, health: [], flagged: {}, info: null, jobs: null, precheck: null, pc: { fetched: true, list, counts: {} } };
+  await runPage({ copadoOrg: 'copado', recent: [], current: cur, validation: null }, async (p, h) => {
+    await p.click('[data-tab="Pre-check"]');
+    await p.click('[data-a="pcOpen"]');
+    await p.selectOption('[data-pct]', 'Validation rules');
+    let t = await p.textContent('body');
+    assert.ok(/Must_Sync/.test(t) && /Order_Check/.test(t) && !/Region__c\.field/.test(t) && !/QuoteService/.test(t), 'only validation rules');
+    await p.fill('[data-pcq]', 'quote');
+    await eventually(async () => { t = await p.textContent('body'); assert.ok(/Must_Sync/.test(t) && !/Order_Check/.test(t), 'the type and the search together'); });
+    assert.deepStrictEqual(h.errors, []);
+  }, { width: 1280, height: 760 });
+});
+
+ok('6.1 - a promotion\u2019s file: Keep target file and Use feature file on the toolbar; a file joined entry by entry has Keep target file only', async () => {
+  const conflict = 'class A {\n<<<<<<< HEAD\n  Integer x = 1;\n=======\n  Integer x = 2;\n>>>>>>> f\n}\n';
+  const CM = require('../src/core/merge/codeMerge'), g = CM.fromConflictFile(conflict);
+  const base = { labels: { target: 'T', merged: 'R' }, theirs: 'f', short: 'f', file: 'A.cls', git: true, language: 'apex', target: 'class A {\n  Integer x = 1;\n}\n', incoming: 'class A {\n  Integer x = 2;\n}\n', text: g.text,
+    gitLabels: g.labels, code: { conflicts: g.conflicts, reviewed: new Map() }, wholeFile: true };
+  await run(base, async p => {
+    assert.deepStrictEqual(await p.evaluate(() => [document.getElementById('keepT').hidden, document.getElementById('useF').hidden, document.getElementById('useF').textContent]), [false, false, 'Use feature file']);
+  });
+  await run(Object.assign({}, base, { unionFile: true }), async p => {
+    assert.deepStrictEqual(await p.evaluate(() => [document.getElementById('keepT').hidden, document.getElementById('useF').hidden]), [false, true], 'a permission set: Keep target file only');
+  });
+});
+
+ok('6.3 - the page patched in place: a redraw keeps the list\u2019s scroll and the box you type in; Up, Down, Space and Enter in the files; Tools has every tool', async () => {
+  const { runPage } = require('./browserHarness');
+  const state = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'page-89-files.json'), 'utf8'));
+  await runPage(state, async (p, h) => {
+    await p.click('#filter'); await p.keyboard.type('Tier', { delay: 20 });
+    await h.push(state);
+    assert.deepStrictEqual(await p.evaluate(() => [document.getElementById('filter').value, document.activeElement.id]), ['Tier', 'filter'], 'typing survives a redraw');
+    await p.fill('#filter', '');
+    await p.evaluate(() => { document.querySelector('.list').scrollTop = 300; });
+    await p.evaluate(() => window.postMessage({ type: 'patch', data: { copadoOrg: 'other' }, removed: [] }, '*')); await p.waitForTimeout(100);
+    assert.deepStrictEqual(await p.evaluate(() => [document.querySelector('.list').scrollTop, document.querySelector('.org b').textContent]), [300, 'other'], 'a patch: only what changed, the scroll kept');
+    await p.evaluate(() => document.activeElement && document.activeElement.blur());
+    const sel = () => p.evaluate(() => document.querySelector('.list .row.sel').dataset.sel);
+    const first = await sel(); await p.keyboard.press('ArrowDown'); const second = await sel();
+    assert.notStrictEqual(first, second);
+    await p.keyboard.press(' ');
+    assert.strictEqual(await p.evaluate(() => document.querySelector('.bulkbar b').textContent), '1 selected');
+    assert.deepStrictEqual(await p.evaluate(() => [...document.querySelectorAll('.bulkbar button')].map(b => b.textContent)), ['Use feature', 'Keep target', 'Mark ready']);
+    await p.keyboard.press('Enter');
+    assert.deepStrictEqual((await h.sent()).pop(), { type: 'act', name: 'review', payload: { rel: second } });
+    await p.click('.globalbar .nav:nth-child(2)');
+    assert.deepStrictEqual(await p.evaluate(() => [...document.querySelectorAll('.tnav61 b')].map(b => b.textContent)), ['Merge files', 'Compare files', 'Compare branches', 'package.xml from a commit']);
+    await p.click('[data-a="toolNav"][data-v="Compare"]');
+    assert.ok(await p.evaluate(() => !!document.querySelector('.toolbody')), 'Compare branches drawn from its own script');
+    assert.deepStrictEqual(h.errors, []);
+  });
+});
+
+ok('6.3.2 - a branch list in a short window is never cut off by the panel: placed over the page, below its box or above, as tall as there is room; choosing closes it at once', async () => {
+  const { runPage } = require('./browserHarness');
+  const branches = ['agentforcepoc', 'darkdev', 'darkdev2', 'devint', 'hotfix', 'main', 'narwhaldev', 'narwhalqa', 'narwhaluat', 'prod', 'qa', 'sit', 'uat'].concat(Array.from({ length: 40 }, (_, i) => 'feature/x' + i));
+  const state = { copadoOrg: 'copado', recent: [], current: null, validation: null, compare: { connected: true, repo: 'r', branches, from: 'narwhaldev', to: 'narwhalqa', files: [], state: 'idle' } };
+  await runPage(state, async (p, h) => {
+    await p.click('.globalbar .nav:nth-child(2)');
+    await p.click('[data-a="toolNav"][data-v="Compare"]');
+    await p.click('#cq-to');
+    const r = await p.evaluate(() => { const l = document.querySelector('.clist'), rc = l.getBoundingClientRect();
+      const inside = y => { const e = document.elementFromPoint(rc.left + 20, y); return !!(e && e.closest('.clist')); };
+      return { fits: rc.bottom <= innerHeight && rc.top >= 0, shown: [...l.querySelectorAll('.copt')].filter(o => { const q = o.getBoundingClientRect(); return q.top >= rc.top && q.bottom <= rc.bottom; }).length, top: inside(rc.top + 6), bottom: inside(rc.bottom - 6) }; });
+    assert.deepStrictEqual([r.fits, r.top, r.bottom], [true, true, true], JSON.stringify(r));
+    assert.ok(r.shown >= 8, 'enough branches to choose from: ' + r.shown);
+    await p.click('.clist .copt:nth-child(2)');
+    assert.strictEqual(await p.evaluate(() => !!document.querySelector('.clist')), false, 'closed at once');
+    assert.deepStrictEqual((await h.sent()).pop(), { type: 'act', scope: 'compare', name: 'compare.set', payload: { side: 'to', value: 'darkdev' } });
+    assert.deepStrictEqual(h.errors, []);
+  }, { height: 411, width: 1393 });
+});
+
+ok('6.5 - two panels: every red on the left has its reason beside it - a block moved is blue with where it went; the file says why it opened here', async () => {
+  const CM = require('../src/core/merge/codeMerge');
+  const it = f => '        <layoutItems>\n            <field>' + f + '</field>\n        </layoutItems>\n';
+  const doc = b => '<?xml version="1.0" encoding="UTF-8"?>\n<Layout xmlns="http://soap.sforce.com/2006/04/metadata">\n    <layoutColumns>\n' + b + '    </layoutColumns>\n</Layout>\n';
+  const target = doc(it('Moved_A__c') + it('B') + it('C') + it('D') + it('Gone__c') + it('E'));
+  const text = doc(it('B') + it('C') + it('D') + it('E') + it('Moved_A__c'));
+  const g = CM.fromConflictFile(text);
+  await run({ labels: { target: 'T', merged: 'R' }, theirs: 'f', short: 'f', file: 'X.layout-meta.xml', git: true, typeName: 'Layout', codeView: 'twoPanes', target, incoming: target, text, gitLabels: g.labels,
+    code: { conflicts: g.conflicts, reviewed: new Map() }, why: 'Opened here: the setting is \u201cMerge editor for all metadata\u201d.' }, async (p, h) => {
+    const heads = await p.$$eval('#right .zone.head', n => n.map(x => x.textContent));
+    assert.ok(heads.some(t => /Moved/.test(t) && /now at line/.test(t)), 'the move said, with where: ' + JSON.stringify(heads));
+    assert.ok(await p.$$eval('#left .own', n => n.length) > 0, 'the moved lines blue on the left');
+    assert.ok(await p.$$eval('#right .zone.pad.del', n => n.length) > 0, 'a red gap beside the removed lines');
+    assert.ok(/1 moved/.test(await p.$eval('#chips', e => e.textContent)), 'counted');
+    // every red on the left: a row beside it, or under a choice
+    assert.strictEqual(await p.evaluate(() => [...document.querySelectorAll('#left .del')].length === 0 || document.querySelectorAll('#right .zone.head').length > 0), true);
+    assert.ok(/the setting is/.test(await p.$eval('#stWhy', e => e.textContent)));
+    await p.click('#stWhy .lk');
+    await eventually(async () => assert.ok(h.sent.some(m => m.type === 'openSetting')));
+  });
+});
+
+ok('a comparison - Compare files, Compare branches: both sides editable, each formatted on its own, compared again as either changes; nothing saved, nothing merged', async () => {
   const fp = f => '    <fieldPermissions>\n        <editable>true</editable>\n        <field>' + f + '</field>\n        <readable>true</readable>\n    </fieldPermissions>\n';
   const ps = b => '<?xml version="1.0" encoding="UTF-8"?>\n<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">\n' + b + '    <label>P</label>\n</PermissionSet>\n';
   const A = ps(fp('A.b__c') + fp('A.a__c')), B = ps(fp('A.a__c') + fp('A.b__c'));
@@ -740,15 +867,19 @@ ok('a comparison - Manual, Compare: both sides editable, each formatted on its o
     assert.deepStrictEqual(await p.evaluate(() => window.monaco.editor.getEditors().slice(0, 2).map(e => e.getOption(window.monaco.editor.EditorOption.readOnly))), [false, false], 'both sides editable');
     // the other side formatted - sorted as Salesforce writes it: the same as this one
     await p.click('#left .view-lines', { button: 'right' });
+    // F5 (5.8): comparing, it works on both sides - and says so
+    assert.ok((await p.$$eval('#menu .mi', n => n.map(x => x.textContent))).some(t => /^Format and Order Metadata, both sides/.test(t)), 'both sides, in the menu');
     await p.$$eval('#menu .mi', n => n.find(x => /Format and Order Metadata/.test(x.textContent)).click());
     await eventually(async () => assert.strictEqual((await look(p)).chips, 'no differences', 'only the order differed'));
+    await eventually(async () => { const v = await p.evaluate(() => window.monaco.editor.getEditors().slice(0, 2).map(e => e.getValue())); assert.strictEqual(v[0], v[1], 'both sides in Salesforce\u2019s order'); });
     // called a comparison; no Save button - either side saved from the more menu; F7 goes through the differences
     assert.strictEqual(await p.$eval('#title', e => e.textContent), 'Compare \u00b7 P.permissionset-meta.xml');
     assert.strictEqual(await p.$eval('#saveClose', e => e.hidden), true);
     // what only the other side has: its lines here, struck through in red
     await p.evaluate(t => { const x = window.monaco.editor.getEditors()[1]; x.executeEdits('t', [{ range: x.getModel().getFullModelRange(), text: t }]); }, ps(fp('A.a__c')));
     await eventually(async () => assert.ok((await look(p)).rows.includes('Not here')));
-    await eventually(async () => assert.ok((await p.$$eval('#right .zone.ghost.removed .gl', n => n.map(x => x.textContent))).some(t => /A\.b__c/.test(t)), 'struck through on the right'));
+    // 6.5: the lines in red on the left, a red gap beside them on the right - no struck copy beside the lines themselves
+    await eventually(async () => assert.ok((await p.$$eval('#right .zone.pad.del', n => n.length)) > 0 && (await p.evaluate(() => { const m = window.monaco.editor.getEditors()[0].getModel(); return m.getLinesContent().some(l => /A\.b__c/.test(l)); })), 'red on the left, a red gap on the right'));
     // its View: nothing to start from, no layout - a comparison merges nothing
     await p.click('#viewBtn');
     const view = await p.$$eval('#viewMenu .mi, #viewMenu .mh', n => n.map(x => x.textContent));
@@ -782,9 +913,9 @@ ok('a comparison - Manual, Compare: both sides editable, each formatted on its o
 
 
 
-ok('the Compare tab: a search box keeps its focus, text and caret while the list below loads or is read again; a branch list closed stays closed', async () => {
+ok('Compare branches: a search box keeps its focus, text and caret while the list below loads or is read again; a branch list closed stays closed', async () => {
   const { runPage } = require('./browserHarness');
-  const CB = require('../src/compareBranches'), d = 'force-app/main/default/';
+  const CB = require('../src/core/repo/compareBranches'), d = 'force-app/main/default/';
   const F = (p, kind, summary) => Object.assign({ path: d + p, kind, summary }, CB.groupOf(d + p));
   const files = [F('classes/TaxHelper.cls', 'changed', null), F('classes/Billing.cls', 'changed', null), F('permissionsets/Sales.permissionset-meta.xml', 'changed', null)];
   const st = f => ({ copadoOrg: 'copado', recent: [], current: null, compare: { connected: true, branches: ['feature/US-0012345', 'uat', 'uat-hotfix'], from: 'feature/US-0012345', to: 'uat', files: f } });

@@ -13,7 +13,7 @@ const problems = [];
 const entries = zip.read(fs.readFileSync(file));
 const names = new Set(entries.map(e => e.name));
 for (const must of ['[Content_Types].xml', 'extension.vsixmanifest', 'extension/package.json', 'extension/README.md', 'extension/CHANGELOG.md', 'extension/LICENSE.txt', 'extension/' + pkg.main.replace(/^\.\//, ''),
-  'extension/media/merge.js', 'extension/media/merge.css', 'extension/src/mergePanel.js', 'extension/src/mergeAlign.js',
+  'extension/media/merge.js', 'extension/media/merge.css', 'extension/media/page-compare.js', 'extension/src/core/merge/mergePanel.js', 'extension/src/core/merge/mergeAlign.js',
   'extension/media/monaco/vs/loader.js', 'extension/media/monaco/vs/editor/editor.main.js', 'extension/media/monaco/vs/editor/editor.main.css', 'extension/media/monaco/LICENSE.txt', 'extension/media/monaco/ThirdPartyNotices.txt']) {
   if (!names.has(must)) problems.push('missing: ' + must);
 }

@@ -52,24 +52,45 @@ The package is the files git tracks, less what `.vscodeignore` leaves out - comm
 ## Layout
 
 ```
-extension.js     entry point: diagnostics, formatting, merge sessions in the merge editor
-release.js       package.xml, branch conflicts, validation
-promotionUi.js   promotions on the Release Assistant page
-releasePage.js   the Release Assistant page - Promotions, Manual, Compare               media/page.js   its script
-manualUi.js      the page's Manual tab: two versions compared side by side, a package from a commit file
-compareUi.js     the page's Compare: two branches of the connected repository (src/compareBranches: by type, in a few words)
-media/merge.*    the merge editor's page            media/monaco/   Monaco Editor (MIT)
-src/             the engine - no VS Code dependency, fully unit-tested: codeMerge (Copado's conflict file - its
-                 conflicts, found again as you edit), unionMerge (permission sets and profiles: the target, the feature
-                 added), mergePanel (the panel - one, two or three panes), merge and mergeAlign (metadata by element -
-                 Branch conflicts, the union types' marks), codeChecks, mergeDuplicates, xmlCompare, mergeStart,
-                 registry and keys (what identifies each metadata element), repoHost (the repository: branches, files,
-                 changed files), borrow (what a pre-check lacks, from the source org), flowPositions (a flow's canvas-only
-                 conflicts), anonymise (the corpus, diagnostics), retention (old working files),
-                 the Copado side (copadoClient, promotion, promotionWork), guard (the team policy), ...
-scripts/         packaging and checks - plain Node; corpus.js adds anonymised conflict files to test/corpus/
-test/            smoke.js and smoke3.js, browser.js, integration/, fixtures/
+extension.js          entry point: diagnostics, formatting, merge sessions in the merge editor
+release.js            package.xml, the pre-check's validation, the promotion branch
+promotionUi.js        promotions on the Release Assistant page
+releasePage.js        the Release Assistant page - Promotions, Merge, Compare, Branches, Set up    media/page.js  its script
+manualUi.js           the Tools tab's Merge files and Compare files: two versions, joined or side by side; a package from a commit
+compareUi.js          the page's Branches tab: two branches of the connected repository
+setupUi.js            Set up: the five steps
+media/merge.*         the merge editor's page            media/monaco/   Monaco Editor (MIT)
+
+src/core/             the engine - plain Node, no VS Code, unit-tested
+  xml/                xmlParser, xmlCompare (by element), linediff, plain
+  metadata/           registry and keys (what identifies each element), formatter (Salesforce's order), rules,
+                      duplicates, manifest (package.xml), fixes
+  merge/              codeMerge (Copado's conflict file, its conflicts found again as you edit), unionMerge (the union
+                      types: both sides sorted, the target kept, the feature added), mergeAlign, mergeDuplicates,
+                      codeChecks, flowPositions, conflictWords, blockShift, mergeStart, mergePanel (the merge editor's
+                      panel - VS Code handed in); merge, mergeJob, mergeWorker
+  copado/             copadoClient, copadoInspect, promotion and promotionWork (a promotion's store: fetch, the
+                      automatic pass, upload), resolvePool and resolveWorker (large joins in worker threads),
+                      lifecycle, jobs, borrow, history, retention, report
+  repo/               repoHost (Azure DevOps, GitHub, GitLab, Bitbucket), repoCache, branchCheck, compareBranches
+  sf/                 sfcli (the Salesforce CLI: limits, Cancel, the process tree)
+  net/                http (proxy, gzip, redirects), cancel
+  util/               paths, redact, anonymise
+src/vendor/           node-diff3 3.2.1 (MIT, its LICENSE.md beside it) - lines merged three ways
+src/platform/         one source for package.json - settings.js (21 settings, old names read), commands.js
+                      (commands and menus)
+src/features/         a feature with its own module, made through create(): repository.js (its address and token),
+                      packageXml.js, storage.js (the working files), sidebar.js and sideState.js, fileActions.js,
+                      branchEngine.js (engine 2: a promotion's conflicts from the branches)
+media/page-compare.js the page's Compare branches tool, loaded before page.js
+scripts/              packaging and checks - plain Node; manifest.js writes package.json from src/platform/
+test/                 smoke.js (registers the rest), smoke3a-c.js with helpers3.js, smoke58-64.js, browser.js,
+                      integration/, fixtures/
 ```
+
+Rules: `src/core/` never requires `vscode`, `src/platform/` or `src/features/`. A setting, a command or a menu is added in
+`src/platform/` and written into package.json with `npm run manifest`; `npm run check` fails when the two differ. `node scripts/check-names.js` (in CI) fails on a name used and never defined,
+or defined and never used.
 
 ## Real-shaped test cases
 

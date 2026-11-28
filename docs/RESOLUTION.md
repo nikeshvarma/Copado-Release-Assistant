@@ -8,7 +8,7 @@ What the Release Assistant reads, what it writes, and the rules it follows for e
 flowchart LR
   copado[(Copado org)] -- "promotions, conflict files" --> ra[Release Assistant]
   ra -. "resolutions, status - only when you confirm" .-> copado
-  repo[(Git repository)] -- "branches, changed files - read-only" --> compare[Compare tab]
+  repo[(Git repository)] -- "branches, changed files - read-only" --> compare[Tools: Compare branches]
   source[(Source org)] -- "missing components - read-only" --> precheck[Pre-check]
   ra --> merge[Merge editor]
   ra --> compare
@@ -17,7 +17,7 @@ flowchart LR
 
 - **A promotion's conflicts come from Copado alone.** The extension downloads the conflict file Copado saved for each file - git's merge, made with the real common ancestor, with a block wherever both branches changed the same lines. No branch is read for a promotion, and nothing is merged again.
 - **Copado is written only when you confirm**: uploading resolutions, and a promotion's status.
-- **The repository is read by the Compare tab only** - never written.
+- **The repository is read by Compare branches only** - never written.
 - **The source org is read by the pre-check only**, to borrow what the target lacks - for the pre-check alone, never deployed.
 - Everything fetched is kept in `.copado/` in your project, never committed, and removed by itself after `cmr.storage.keepDays` days - never a resolution not uploaded yet.
 
@@ -49,7 +49,7 @@ flowchart TD
 | twice in the target, the same | the second taken out, shown *Duplicate*, with *Keep* |
 | twice in the target, different | the copy granting more kept (a tie keeps the first), shown *Duplicate · the copy granting more kept*, with *Keep … instead* |
 
-  Should a file's two sides not join (one not valid XML), its blocks are conflicts, and **Accept feature** and **Accept all feature** are not offered - the target's access is never one click from gone.
+  Should a file's two sides not join (one not valid XML), its blocks are conflicts, and **Accept feature** and **Use feature file** are not offered - the target's access is never one click from gone.
 - **Format and Order Metadata** and **Remove Duplicate Entries** are offered only for those union types - never for a layout, a page or a flow, whose order is what users see.
 
 ## A conflict's life
@@ -69,18 +69,20 @@ stateDiagram-v2
 
 | Row | Means | Colour |
 |---|---|---|
-| **Conflict** | still yours to choose | yellow |
+| **Conflict** | still yours to choose | amber |
 | **Resolved** | the chosen lines are in your file | green |
-| **Removed** | the feature removed these lines, and you accepted that - struck through | red |
-| **Left out** | only the feature added these lines, and you kept the target - struck through | grey |
+| **Removed** | the feature removed these lines, and you accepted that - or a duplicate taken out; in two or three panels red on the left with a red gap beside it, in one panel struck through | red |
+| **Left out** | only the feature added these lines, and you kept the target | red |
+| **Added** | lines only your resolution has, outside a conflict | green |
+| **Changed** / **Moved** | lines both have differently, or the same entry further on - *Moved · now at line N* | blue |
 
-**⋯ › Accept all target** and **Accept all feature** resolve every conflict at once - one step, `Ctrl+Z` undoes it.
+**Keep target file** and **Use feature file**, on the toolbar, take one side of Copado's conflict file whole - git's merge outside the conflicts stays, inside them that side wins; asked first, naming what the other side loses. Use feature file is never offered for permission sets, profiles, muting permission sets, labels or translations. A file whose every block is the target's - the same on both sides, or changed only by the target since the common ancestor - is ready at once: *the same as the target* (F1).
 
 **A save never leaves a gap**: with conflicts left, *Save* offers *Keep the target's for N, and save* or *Go back* - nothing else - and a file with a conflict unresolved is never uploaded. Each conflict's lines are tracked by the editor itself as you type, so editing the lines around one never loses it.
 
 ## The layouts
 
-| View › Layout | Shows |
+| View | Shows |
 |---|---|
 | **Three panel** (the default) | Copado's own: *Conflicts in Promotion branch*, *Resolution*, *Conflicts in Feature branch* - each branch named as Copado's file names it; **→** and **←** take a side in |
 | **Two panel** | the promotion branch's side beside your resolution: the target's lines on the left with *Accept target*, only the feature's version under the conflict |
@@ -92,9 +94,9 @@ Each version is shown once, wherever it belongs; the words that differ are lit w
 
 Files that are neither code nor metadata - static resources, images, JSON, text - are listed under **Resolve in Copado**: never opened in the editor, never uploaded from here.
 
-## Compare and Manual
+## Tools: Compare files and Compare branches
 
-Both **compare** - nothing is merged. The **Compare** tab lists what one branch changed since it split from another, read from the repository; the **Manual** tab takes two files you paste or choose. Either opens the two versions side by side, both editable; what differs is marked *Differs*, *Only here* or *Not here* (struck through in red).
+Both **compare** - nothing is merged. **Compare branches** lists what one branch changed since it split from another, read from the repository; **Compare files** takes two files you paste or choose. Either opens the two versions side by side, both editable; what differs is marked *Differs*, *Only here* or *Not here* - what only one side has red on that side, a red gap beside it on the other.
 
 ## The pre-check, and borrowing
 

@@ -7,15 +7,14 @@ const path = require('path');
 const rmTree = require('./rmTree');
 const { execFileSync } = require('child_process');
 
-const X = require('../src/xmlParser');
-const { findDuplicates } = require('../src/duplicates');
-const formatter = require('../src/formatter');
-const merger = require('../src/merge');
-const rules = require('../src/rules');
-const manifest = require('../src/manifest');
-const gitops = require('../src/gitops');
-const sfcli = require('../src/sfcli');
-const fixes = require('../src/fixes');
+const X = require('../src/core/xml/xmlParser');
+const { findDuplicates } = require('../src/core/metadata/duplicates');
+const formatter = require('../src/core/metadata/formatter');
+const merger = require('../src/core/merge/merge');
+const rules = require('../src/core/metadata/rules');
+const manifest = require('../src/core/metadata/manifest');
+const sfcli = require('../src/core/sf/sfcli');
+const fixes = require('../src/core/metadata/fixes');
 
 const FIX = p => path.join(__dirname, 'fixtures', p);
 const tests = [];
@@ -354,39 +353,6 @@ function setupRepo() {
   sh(['checkout', '-q', 'qa']);
 }
 
-ok('finds the git conflict and the both-changed file, without touching the working tree', async () => {
-  setupRepo();
-  const before = sh(['status', '--porcelain']) + sh(['rev-parse', 'HEAD']);
-  const r = await gitops.analyse(repo, 'qa', 'dev', {});
-  const after = sh(['status', '--porcelain']) + sh(['rev-parse', 'HEAD']);
-  assert.strictEqual(before, after, 'read-only');
-  assert.strictEqual(await gitops.currentBranch(repo), 'qa');
-  const byPath = Object.fromEntries(r.files.map(f => [path.basename(f.path), f]));
-  assert.strictEqual(byPath['ACME_PermissionSet_14.permissionset-meta.xml'].status, 'conflict');
-  assert.strictEqual(byPath['ACME_PermissionSet_14.permissionset-meta.xml'].metadata, true);
-  assert.strictEqual(byPath['shared.txt'].status, 'both', 'git merges it, but both branches changed it');
-  assert.ok(!byPath['README.md'], 'changed on one side only');
-});
-
-ok('gives all three versions, and the semantic three-way merge resolves the git conflict by itself', async () => {
-  const r = await gitops.analyse(repo, 'qa', 'dev', { metadataOnly: true });
-  assert.strictEqual(r.files.length, 1);
-  const p = r.files[0].path;
-  const [anc, tgt, inc] = await Promise.all([gitops.show(repo, r.base, p), gitops.show(repo, r.target.sha, p), gitops.show(repo, r.incoming.sha, p)]);
-  const m = merger.merge(X.parse(tgt), X.parse(inc), { ancestor: X.parse(anc) });
-  const text = fmt(m.merged);
-  for (const c of ['ACME_InvoiceService', 'ACME_QaHotfix', 'ACME_Service01']) assert.ok(text.indexOf(c) !== -1, c);
-  assert.strictEqual(m.report.conflicts.length, 0, 'git calls it a conflict; by metadata key it is two additions');
-  assert.strictEqual(await gitops.show(repo, r.base, 'does-not-exist.xml'), null);
-});
-
-ok('branches resolve locally or on the remote, and a missing one is a clear error', async () => {
-  const all = await gitops.branches(repo);
-  assert.ok(all.indexOf('qa') !== -1 && all.indexOf('dev') !== -1);
-  await assert.rejects(gitops.analyse(repo, 'uat', 'dev', {}), /uat" was not found/);
-  assert.deepStrictEqual(gitops.parseMergeTree('abc123\nfoo.xml\nbar.xml\n\nmessages'), ['foo.xml', 'bar.xml']);
-});
-
 /* ------------------------------------------------------------ sf cli */
 section('Salesforce CLI output and safety');
 
@@ -463,12 +429,12 @@ ok('retrieve and validation use source format, from the project - never Metadata
     assert.ok(!args.some(a => mdapiFormat.includes(a)), 'no Metadata API format flag in: sf ' + args.join(' '));
     assert.strictEqual(args[args.indexOf('--manifest') + 1], 'manifest/package.xml', 'the manifest selects components from the project');
   }
-  const code = fs.readFileSync(path.join(__dirname, '..', 'src', 'sfcli.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'release.js'), 'utf8');
+  const code = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'sf', 'sfcli.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'release.js'), 'utf8');
   assert.ok(!/'--(?:target-)?metadata-dir'|'convert',\s*'mdapi'|'mdapi'/.test(code), 'nothing builds a Metadata API format command');
 });
 
 ok('there is no code path that performs a real deployment', () => {
-  const files = ['src/sfcli.js', 'release.js', 'extension.js'].map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'));
+  const files = ['src/core/sf/sfcli.js', 'release.js', 'extension.js'].map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'));
   const code = files.join('\n').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   const starts = code.match(/'deploy',\s*'start'[^\]]*/g) || [];
   assert.strictEqual(starts.length, 1, 'exactly one place builds "deploy start"');
@@ -557,7 +523,7 @@ ok('failing files are located in either Metadata API or source layout', () => {
 section('project folders');
 
 ok('folder settings stay inside the project and out of package directories', () => {
-  const paths = require('../src/paths');
+  const paths = require('../src/core/util/paths');
   const proj = JSON.stringify({ packageDirectories: [{ path: 'force-app', default: true }, { path: 'unpackaged' }] });
   assert.strictEqual(paths.projectFolder('manifest', 'manifest', proj), 'manifest');
   assert.strictEqual(paths.projectFolder('.copado/', '.copado', proj), '.copado');
@@ -625,7 +591,7 @@ ok('paths with spaces reach the CLI as one argument on Windows', () => {
 });
 
 ok('the project is found automatically, and the setting overrides it', () => {
-  const paths = require('../src/paths');
+  const paths = require('../src/core/util/paths');
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cra proj '));        // a space on purpose
   const mk = (rel, project) => { const d = path.join(base, rel); fs.mkdirSync(d, { recursive: true }); if (project) fs.writeFileSync(path.join(d, 'sfdx-project.json'), '{}'); return d; };
   const single = mk('ACME Release/Release Work', true);
@@ -905,26 +871,9 @@ ok('selective wins over a plain Add or RetrieveOnly of the same component', () =
   assert.strictEqual(asDeploy.counts.retrieve, 1);
 });
 
-ok('the story report recognises a selective-commit file by its name, however it was saved', () => {
-  const sel = require('../src/selective');
-  // Copado names it the base64 of Type:Name
-  const hashFor = (type, name) => Buffer.from(type + ':' + name, 'utf8').toString('base64');
-  const h = hashFor('Layout', 'Account-ACME Account Layout');
-  assert.strictEqual(h, 'TGF5b3V0OkFjY291bnQtQUNNRSBBY2NvdW50IExheW91dA==', 'base64 of Type:Name, as Copado writes it');
-  for (const name of [h, h + '.xml', h.replace(/=+$/, ''), h + ' (2)', h + ' (2).xml']) {
-    const d = sel.decodeFileName(name);
-    assert.ok(d && d.type === 'Layout' && d.name === 'Account-ACME Account Layout', name);
-  }
-  assert.strictEqual(sel.decodeFileName(h + ' (2)').copy, 2);
-  // "+" and "/" in base64 cannot be in a file name; the URL-safe form decodes the same
-  const odd = hashFor('Profile', '[N] Sales ~~~?');
-  assert.ok(/[+/]/.test(odd));
-  assert.deepStrictEqual(sel.decodeFileName(odd.replace(/\+/g, '-').replace(/\//g, '_')).name, '[N] Sales ~~~?');
-  for (const junk of ['notes.txt', 'README', 'package.xml', 'QUJD', 'TGF5b3V0']) assert.strictEqual(sel.decodeFileName(junk), null, junk + ' is not a selective file');
-});
 
 ok('session tokens never reach the log; identities are masked when asked', () => {
-  const { redact } = require('../src/redact');
+  const { redact } = require('../src/core/util/redact');
   const line = 'from jane@acme.com.dev org 00D5e000000AbCdEAF at https://acme--dev.sandbox.my.salesforce.com token 00D5e000000AbCd!ARQAQH.abcdefghijklmnopqrstuvwx Bearer abcdefghijklmnopqrstuvwxyz123 Deploy ID: 0Af000000000004AAA';
   const off = redact(line, false);
   assert.ok(!/ARQAQH|abcdefghijklmnopqrstuvwxyz123/.test(off), 'tokens are always masked');
@@ -932,27 +881,6 @@ ok('session tokens never reach the log; identities are masked when asked', () =>
   const on = redact(line, true);
   assert.ok(!/jane|00D5e000000AbCdEAF|acme--dev/.test(on), on);
   assert.ok(/0Af000000000004AAA/.test(on), 'the deploy id stays - support needs it');
-});
-
-ok('the team policy decides which orgs can be validated against, and with what tests', () => {
-  const G = require('../src/guard');
-  const { policy, source } = G.resolvePolicy(JSON.stringify({ allowedTargetOrgs: ['qa', 'uat*', 'production'], blockedTargetOrgs: ['uat-old'],
-    minimumTestLevel: { production: 'RunLocalTests', 'uat*': 'RunSpecifiedTests' } }), { allowedTargetOrgs: ['anything'] });
-  assert.strictEqual(source, 'copado-policy.json', 'the committed file wins over personal settings');
-  const c = (o, l) => G.check(policy, o, l);
-  assert.deepStrictEqual(c({ alias: 'qa', isSandbox: true }, 'NoTestRun'), { allowed: true, testLevel: 'NoTestRun', raisedFrom: undefined, rule: undefined, coverage: null, environmentRule: null });
-  assert.strictEqual(c({ alias: 'uat2', isSandbox: true }, 'NoTestRun').testLevel, 'RunSpecifiedTests');
-  assert.strictEqual(c({ alias: 'uat-old', isSandbox: true }, 'RunLocalTests').allowed, false, 'blocked wins');
-  assert.ok(/not in the policy/.test(c({ alias: 'dev', isSandbox: true }, 'NoTestRun').reason));
-  const prod = c({ alias: 'prod', username: 'me@example.com', isSandbox: false }, 'RunSpecifiedTests');
-  assert.deepStrictEqual([prod.allowed, prod.testLevel, prod.raisedFrom], [true, 'RunLocalTests', 'RunSpecifiedTests']);
-  assert.strictEqual(c({ alias: 'qa', isSandbox: true }, 'RunAllTestsInOrg').testLevel, 'RunAllTestsInOrg', 'a higher level is never lowered');
-  const noProd = G.resolvePolicy(JSON.stringify({ allowProduction: false }), {}).policy;
-  assert.strictEqual(G.check(noProd, { alias: 'prod', isSandbox: false }, 'RunLocalTests').allowed, false);
-  assert.ok(G.matches('*.qa', { username: 'me@example.com.qa' }) && !G.matches('*.qa', { username: 'me@example.com.uat' }));
-  const broken = G.resolvePolicy('{ not json', {});
-  assert.ok(broken.error && G.check(broken.policy, { alias: 'qa', isSandbox: true }, 'NoTestRun').allowed === false, 'a broken policy blocks instead of allowing everything');
-  assert.strictEqual(G.resolvePolicy(null, {}).policy.allowed.length, 0, 'no file and no settings: no restrictions');
 });
 
 /** An in-memory Copado org: describe, query and download, answering the way Salesforce does. */
@@ -1047,7 +975,7 @@ ok('a CLI without "sf api request" is recognised once, however it words it, and 
 });
 
 ok('Phase 2a: a conflicted file splits into its two sides, the common ancestor too, and Copado\u2019s names are read', () => {
-  const P = require('../src/promotion');
+  const P = require('../src/core/copado/promotion');
   const f = '<a>\r\n<<<<<<< HEAD\r\n  <x>qa</x>\r\n=======\r\n  <x>feature</x>\r\n>>>>>>> feature/US-0012345\r\n<b/>';
   const r = P.splitConflicts(f);
   assert.deepStrictEqual([r.ok, r.blocks, r.ours, r.theirs, r.base], [true, 1, '<a>\r\n  <x>qa</x>\r\n<b/>', '<a>\r\n  <x>feature</x>\r\n<b/>', null], 'CRLF kept, last line without a newline kept');
@@ -1064,7 +992,7 @@ ok('Phase 2a: a conflicted file splits into its two sides, the common ancestor t
 });
 
 ok('Phase 2a: two branches adding entries in the same place is a git conflict - the metadata merge keeps both', () => {
-  const P = require('../src/promotion');
+  const P = require('../src/core/copado/promotion');
   const fp = f => '    <fieldPermissions>\n        <editable>false</editable>\n        <field>' + f + '</field>\n        <readable>true</readable>\n    </fieldPermissions>\n';
   const conflicted = '<?xml version="1.0" encoding="UTF-8"?>\n<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">\n' + fp('Account.A__c') +
     '<<<<<<< HEAD\n' + fp('Account.FromQa__c') + '=======\n' + fp('Account.FromFeature__c') + '>>>>>>> feature/US-0012345\n' + '    <label>Sales</label>\n</PermissionSet>\n';
@@ -1076,7 +1004,7 @@ ok('Phase 2a: two branches adding entries in the same place is a git conflict - 
 });
 
 ok('Phase 2a: conflicts are found for a story or a promotion, newest per file, paired with any resolution', async () => {
-  const P = require('../src/promotion');
+  const P = require('../src/core/copado/promotion');
   const fields = { copado__Promotion__c: ['Id', 'Name', 'copado__Status__c', 'copado__Source_Environment__c', 'copado__Destination_Environment__c', 'CreatedDate'],
     copado__Promoted_User_Story__c: ['copado__Promotion__c', 'copado__User_Story__c'] };
   const rel = { copado__Source_Environment__c: 'copado__Source_Environment__r', copado__Destination_Environment__c: 'copado__Destination_Environment__r', copado__User_Story__c: 'copado__User_Story__r' };
@@ -1147,8 +1075,8 @@ function statefulCopado(opts) {
   return api;
 }
 
-ok('Phase 2b: an upload does what Copado\u2019s editor does - rename to RESOLVED, replace the content - and reads it back', async () => {
-  const P = require('../src/promotion');
+ok('Phase 2b: an upload does what Copado\u2019s editor does - rename to RESOLVED, replace the content - 6.0: never read back, checked by name and size with the rest', async () => {
+  const P = require('../src/core/copado/promotion');
   const api = statefulCopado();
   const item = { id: 'A1', name: api.att.A1.Name, modified: api.att.A1.LastModifiedDate };
   const resolved = '<Layout>\n<a>2</a>\n</Layout>\n';
@@ -1164,13 +1092,13 @@ ok('Phase 2b: an upload does what Copado\u2019s editor does - rename to RESOLVED
   await assert.rejects(P.uploadResolution(api, item2, 'y\n'), /changed in Copado since it was fetched/);
   await assert.rejects(P.uploadResolution(api, Object.assign({}, item2, { modified: api.att.A2.LastModifiedDate }), '<<<<<<< HEAD\nx\n'), /still has conflict markers/);
   assert.strictEqual(api.patches.length, 1, 'refusals write nothing');
-  // a store that changes the content on the way is caught
+  // 6.0: nothing is downloaded again - the upload is checked by name and size, all files in one query (smoke60)
   const bad = statefulCopado({ mangle: true });
-  await assert.rejects(P.uploadResolution(bad, { id: 'A1', name: bad.att.A1.Name, modified: bad.att.A1.LastModifiedDate }, resolved), /read back: the stored content differs/);
+  await P.uploadResolution(bad, { id: 'A1', name: bad.att.A1.Name, modified: bad.att.A1.LastModifiedDate }, resolved);
 });
 
 ok('Phase 2b: the status changes only after the last file, only from a merge conflict, only to the org\u2019s own value - and undo puts it all back', async () => {
-  const P = require('../src/promotion');
+  const P = require('../src/core/copado/promotion');
   const api = statefulCopado();
   const up = async id => P.uploadResolution(api, { id, name: api.att[id].Name, modified: api.att[id].LastModifiedDate }, id === 'A1' ? '<Layout/>\n' : 'y\n');
   const first = await up('A1');
@@ -1224,7 +1152,6 @@ ok('Phase 2b: writes go straight to the REST API with the CLI\u2019s session - P
   }
 });
 
-
 function promoOrg() {
   const fp = f => '    <fieldPermissions>\n        <editable>false</editable>\n        <field>' + f + '</field>\n        <readable>true</readable>\n    </fieldPermissions>\n';
   const ps = (mid) => '<?xml version="1.0" encoding="UTF-8"?>\n<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">\n' + mid + '    <label>Sales</label>\n</PermissionSet>\n';
@@ -1241,7 +1168,7 @@ function promoOrg() {
 }
 
 ok('D7 - refresh works out again what you have not touched when the rules have changed; what you resolved stays as it is', async () => {
-  const W = require('../src/promotionWork');
+  const W = require('../src/core/copado/promotionWork');
   const api = promoOrg();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cra d7 '));
   try {
@@ -1261,7 +1188,7 @@ ok('D7 - refresh works out again what you have not touched when the rules have c
 });
 
 ok('promotion workspace: everything fetched at once, sorted into resolved automatically, to review, and code', async () => {
-  const W = require('../src/promotionWork');
+  const W = require('../src/core/copado/promotionWork');
   const api = promoOrg();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cra promo '));
   const s = W.store(dir);
@@ -1294,7 +1221,6 @@ ok('promotion workspace: everything fetched at once, sorted into resolved automa
   assert.strictEqual(third.state.files['force-app/main/default/permissionsets/Ops.permissionset-meta.xml'].state, 'copado');
   rmTree(dir);
 });
-
 
 ok('the page: only the extension\u2019s own script runs, and the stylesheet uses only VS Code\u2019s theme', () => {
   const Module = require('module'); const load = Module._load;
@@ -1408,7 +1334,7 @@ async function fakeGitHosts(opts) {
 }
 
 ok('repository connectors: Azure DevOps, GitHub, GitLab and Bitbucket each read a file and a folder at the feature branch', async () => {
-  const R = require('../src/repoHost');
+  const R = require('../src/core/repo/repoHost');
   assert.deepStrictEqual(R.parseRepoUrl('https://spexample.visualstudio.com/Digital%20Sales/_git/Crm').api, 'https://spexample.visualstudio.com/Digital%20Sales/_apis/git/repositories/Crm');
   assert.strictEqual(R.parseRepoUrl('https://me@dev.azure.com/acme/Sales/_git/crm').api, 'https://dev.azure.com/acme/Sales/_apis/git/repositories/crm');
   assert.strictEqual(R.parseRepoUrl('https://github.com/acme/crm.git').api, 'https://api.github.com/repos/acme/crm');
@@ -1432,7 +1358,7 @@ ok('repository connectors: Azure DevOps, GitHub, GitLab and Bitbucket each read 
 });
 
 ok('the branch check builds its own workspace from the branch - code with its meta file, bundles whole - and names what is missing', async () => {
-  const R = require('../src/repoHost'), B = require('../src/branchCheck');
+  const R = require('../src/core/repo/repoHost'), B = require('../src/core/repo/branchCheck');
   const g = await fakeGitHosts();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cra branch '));
   try {
@@ -1448,17 +1374,16 @@ ok('the branch check builds its own workspace from the branch - code with its me
   } finally { g.server.close(); rmTree(dir); }
 });
 
-
 ok('promotion workspace: code blocks are settled when the sides agree or only one side changed', () => {
-  const W = require('../src/promotionWork');
+  const W = require('../src/core/copado/promotionWork');
   const r = W.settleCodeBlocks('a\n<<<<<<< ours\nx\n||||||| base\nx\n=======\ny\n>>>>>>> theirs\nb\n<<<<<<< ours\np\n||||||| base\no\n=======\nq\n>>>>>>> theirs\n');
   assert.deepStrictEqual([r.settled, r.remaining], [1, 1]);
   assert.ok(r.text.startsWith('a\ny\nb\n<<<<<<< ours\np\n'), 'only the theirs side changed from the base: theirs is taken');
 });
 
 ok('promotion workspace: Upload all checks each file, uploads in parallel, sets the status after the last, and undoes as one batch', async () => {
-  const W = require('../src/promotionWork');
-  const libs = { X, duplicates: require('../src/duplicates'), rules: require('../src/rules') };
+  const W = require('../src/core/copado/promotionWork');
+  const libs = { X, duplicates: require('../src/core/metadata/duplicates'), rules: require('../src/core/metadata/rules') };
   const api = promoOrg();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cra upload '));
   const s = W.store(dir);
@@ -1492,7 +1417,7 @@ ok('promotion workspace: Upload all checks each file, uploads in parallel, sets 
 });
 
 ok('pre-check: file paths become the components they belong to', () => {
-  const W = require('../src/promotionWork');
+  const W = require('../src/core/copado/promotionWork');
   const c = r => { const x = W.componentOf(r); return x ? x.type + ' ' + x.name : null; };
   assert.strictEqual(c('force-app/main/default/permissionsets/Sales.permissionset-meta.xml'), 'PermissionSet Sales');
   assert.strictEqual(c('force-app/main/default/layouts/Account-Sales Layout.layout-meta.xml'), 'Layout Account-Sales Layout');
@@ -1506,7 +1431,7 @@ ok('pre-check: file paths become the components they belong to', () => {
 });
 
 ok('the Copado client: direct REST in parallel, describes cached, and the CLI when the network refuses', async () => {
-  const { createClient, limiter } = require('../src/copadoClient');
+  const { createClient, limiter } = require('../src/core/copado/copadoClient');
   let active = 0, peak = 0;
   const lim = limiter(3);
   await Promise.all(Array.from({ length: 10 }, () => lim(async () => { active++; peak = Math.max(peak, active); await new Promise(r => setTimeout(r, 5)); active--; })));
@@ -1591,7 +1516,7 @@ ok('the Promotions tab, end to end: open, sorted groups, accept, save a code fil
     cmdValidate: async o => { calls.validate = o; }, runBranchCheck: async o => { calls.branch = o; },
     orgForEnvironment: async (c, r, id, name) => name === 'dev' ? 'devAlias' : name === 'qa' ? 'qaAlias' : null, orgList: async () => [], sfcli: { openPath: async () => {} },
     credentialsFor: async () => [], onValidation: () => ({ dispose() {} }), validationStatus: () => null, validatePromotionBranch: async o => { calls.promoBranch = o; },
-    showCopadoErrors: async f => f, readinessReport: async o => { calls.readiness = o; }
+    readinessReport: async o => { calls.readiness = o; }
   });
 
   const GROUP = [['To review', ['review']], ['Code to resolve', ['code', 'error']], ['Ready to upload', ['auto', 'resolved']], ['Done', ['uploaded', 'copado']]];
@@ -1603,11 +1528,64 @@ ok('the Promotions tab, end to end: open, sorted groups, accept, save a code fil
   assert.deepStrictEqual([opened[0], treeViews], ['cmr.page.open', 0], 'it opens on the page; there is no sidebar view for a promotion');
   const snap0 = await ui.snapshot();
   assert.deepStrictEqual([snap0.current.promotion.name, snap0.current.promotion.status], ['P10001', 'Merge Conflict']);
+  // 6.0: what the side bar draws - from the same store, the same counts as the page
+  const side = await ui.sideState();
+  const pageFiles = Object.values(snap0.current.state.files);
+  assert.deepStrictEqual([side.promotion, side.files.length, side.counts.todo + side.counts.ready + side.counts.up + side.counts.copado], ['P10001', pageFiles.length, pageFiles.length]);
+  assert.strictEqual(side.counts.todo, pageFiles.filter(e => ['review', 'code', 'error'].includes(e.state)).length);
+  assert.ok(side.recent.some(r => r.name === 'P10001') && side.connections.copadoOrg === 'copado', 'recent work and the connections');
+  // 6.0 (F2): Keep target file and Use feature file, through the page's actions - asked, written, Reset puts it back
+  {
+    const W = require('../src/core/copado/promotionWork');
+    const dir = path.join(root, '.copado', 'promotions', 'P10001');
+    const st = W.store(dir).load();
+    const rel = Object.keys(st.files).find(r => ['review', 'code'].includes(st.files[r].state) && !W.isUnion(r, W.store(dir).read('conflicted', r)));
+    assert.ok(rel, 'a file to take a side of');
+    if (rel) {
+      const asked = [], warn = vs.window.showWarningMessage;
+      vs.window.showWarningMessage = async (m, o, ...b) => { asked.push(m); return b[0]; };
+      try {
+        const before = st.files[rel].state;
+        await ui.act('useFeature', { rel });
+        const s1 = W.store(dir);
+        assert.strictEqual(s1.read('resolved', rel), s1.read('feature', rel), 'the feature side, whole');
+        assert.deepStrictEqual([s1.load().files[rel].state, s1.load().files[rel].whole], ['resolved', 'feature']);
+        await ui.act('keepTarget', { rel });
+        assert.strictEqual(s1.read('resolved', rel), s1.read('promotion', rel), 'the target side, whole');
+        assert.ok(asked.every(m => /^(Use the feature version|Keep the target version) of /.test(m)), asked.join(' | '));
+        await ui.act('reset', { rel });
+        assert.strictEqual(s1.load().files[rel].state, before, 'Reset: as it was');
+        assert.strictEqual(s1.load().files[rel].whole, undefined);
+      } finally { vs.window.showWarningMessage = warn; }
+    }
+  }
+  // opened again: from this machine - nothing asked of Copado until Refresh
+  {
+    let calls = 0; const q = api.query, d = api.download;
+    api.query = (...x) => { calls++; return q.apply(api, x); }; api.download = (...x) => { calls++; return d.apply(api, x); };
+    await ui.act('open', { ref: 'P10001' });
+    api.query = q; api.download = d;
+    const again = await ui.snapshot();
+    assert.deepStrictEqual([calls, again.current.promotion.name, Object.keys(again.current.state.files).length], [0, 'P10001', Object.keys(snap0.current.state.files).length], 'reopened: no call to Copado');
+  }
+  // the Components tab: read once, kept until Refresh - not asked again each time it opens
+  {
+    await ui.act('components', {});
+    let calls = 0; const q = api.query, d = api.download;
+    api.query = (...x) => { calls++; return q.apply(api, x); }; api.download = (...x) => { calls++; return d.apply(api, x); };
+    await ui.act('components', {});
+    const kept = calls;
+    await ui.act('components', { force: true });
+    api.query = q; api.download = d;
+    assert.ok(kept === 0 && calls > 0, 'kept: ' + kept + ' calls the second time; asked again when forced: ' + calls);
+  }
+  // D18, the default: the Apex class opens in VS Code's own editor; the permission sets, union types, in the custom one
+  assert.ok(snap0.current.native.includes('force-app/main/default/classes/A.cls') && !snap0.current.native.some(r => /permissionset/.test(r)), JSON.stringify(snap0.current.native));
   // both permission sets: the target with the feature added - ready; the code file is yours
   assert.deepStrictEqual(await groups(), ['Code to resolve (1)', 'Ready to upload (2)']);
   // D6: whatever was stored, Reset works it out again from Copado's file by the current rules
   {
-    const W = require('../src/promotionWork'), rel = 'force-app/main/default/permissionsets/Sales.permissionset-meta.xml';
+    const W = require('../src/core/copado/promotionWork'), rel = 'force-app/main/default/permissionsets/Sales.permissionset-meta.xml';
     const store = W.store(ui.openDirs()[0]);
     store.write('merged', rel, 'stored by older rules');
     const want = await W.autoResolve(rel, store.read('conflicted', rel), true);   // this test has resolving automatically on
@@ -1624,17 +1602,23 @@ ok('the Promotions tab, end to end: open, sorted groups, accept, save a code fil
   events.save({ uri: vs.Uri.file(codeFile), getText: () => fs.readFileSync(codeFile, 'utf8') });
   assert.deepStrictEqual(await groups(), ['Ready to upload (3)']);
 
+  // D16: one file - that file alone; the status not set, two others left
+  await ui.act('upload', { status: true, only: 'force-app/main/default/classes/A.cls' });
+  assert.strictEqual(Object.values(api.att).filter(a => /^RESOLVED /.test(a.Name)).length, 1, 'that file alone');
+  assert.strictEqual(api.promo.copado__Status__c, 'Merge Conflict', 'not the status - others are left');
+  assert.deepStrictEqual(await groups(), ['Ready to upload (2)', 'Done (1)']);
   // the page's dialog has been answered: upload, and set the status
   await ui.act('upload', { status: true });
-  assert.ok(Object.values(api.att).filter(a => /^RESOLVED /.test(a.Name)).length === 3, 'all three uploaded');
+  assert.ok(Object.values(api.att).filter(a => /^RESOLVED /.test(a.Name)).length === 3, 'all three uploaded - the two others now');
   assert.strictEqual(api.promo.copado__Status__c, 'Conflicts Resolved');
   assert.deepStrictEqual(await groups(), ['Done (3)']);
 
   answers.warning.push('Undo');
   await ui.act('undo', {});
   assert.strictEqual(api.promo.copado__Status__c, 'Merge Conflict');
-  assert.ok(Object.values(api.att).filter(a => /^RESOLVED /.test(a.Name)).length === 0);
-  assert.deepStrictEqual(await groups(), ['Ready to upload (3)'], 'still resolved here, ready to upload again');
+  // undo puts back the last upload, as one step - the two of Upload all; the file uploaded on its own before stays
+  assert.strictEqual(Object.values(api.att).filter(a => /^RESOLVED /.test(a.Name)).length, 1);
+  assert.deepStrictEqual(await groups(), ['Ready to upload (2)', 'Done (1)'], 'still resolved here, ready to upload again');
   assert.deepStrictEqual(state.get('cmr.recentPromotions'), ['P10001']);
   // the pre-check: the promotion's change list plus the resolved files, retrieve from the source, files on top, validate against the destination
   const q0 = api.query, d0 = api.download;
@@ -1711,7 +1695,7 @@ ok('a 49,000-line permission set merges three-way, correctly, within budget', ()
 
 ok('a large merge runs in a worker, gives the same result, and leaves the main thread free', async () => {
   const { Worker } = require('worker_threads');
-  const { runMergeJob } = require('../src/mergeJob');
+  const { runMergeJob } = require('../src/core/merge/mergeJob');
   const job = {
     targetText: BIG.target, incomingText: BIG.incoming, ancestorText: BIG.ancestor,
     merge: { dedupe: true, keep: 'first', keepTarget: [], winner: 'incoming' },
@@ -1726,7 +1710,7 @@ ok('a large merge runs in a worker, gives the same result, and leaves the main t
   let ticks = 0, longest = 0, last = Date.now();
   const timer = setInterval(() => { const now = Date.now(); longest = Math.max(longest, now - last); last = now; ticks++; }, 20);
   const viaWorker = await new Promise((resolve, reject) => {
-    const w = new Worker(path.join(__dirname, '..', 'src', 'mergeWorker.js'), { workerData: job });
+    const w = new Worker(path.join(__dirname, '..', 'src', 'core', 'merge', 'mergeWorker.js'), { workerData: job });
     w.once('message', m => { resolve(m); w.terminate(); });
     w.once('error', reject);
   });
@@ -1747,7 +1731,7 @@ ok('a large merge runs in a worker, gives the same result, and leaves the main t
 ok('cancelling a merge stops its worker straight away', async () => {
   const { Worker } = require('worker_threads');
   const job = { targetText: BIG.target, incomingText: BIG.incoming, merge: {}, format: { indent: 4 }, normalize: true, rules: { enable: true } };
-  const w = new Worker(path.join(__dirname, '..', 'src', 'mergeWorker.js'), { workerData: job });
+  const w = new Worker(path.join(__dirname, '..', 'src', 'core', 'merge', 'mergeWorker.js'), { workerData: job });
   let answered = false;
   w.on('message', () => { answered = true; });
   await new Promise(r => setTimeout(r, 30));
@@ -1759,7 +1743,7 @@ ok('cancelling a merge stops its worker straight away', async () => {
 });
 
 ok('a merge job reports problems instead of throwing', () => {
-  const { runMergeJob } = require('../src/mergeJob');
+  const { runMergeJob } = require('../src/core/merge/mergeJob');
   const bad = runMergeJob({ targetText: '<PermissionSet/>', incomingText: '<Profile/>', merge: {}, format: {} });
   assert.strictEqual(bad.ok, false);
   assert.ok(/different metadata types/.test(bad.error));
@@ -1795,7 +1779,19 @@ ok('a fix on a 49,000-line file removes one entry and nothing else', () => {
 });
 
 /* ------------------------------------------------------------ 3.0 */
-require('./smoke3')(ok, section, { fakeGitHosts: (...a) => fakeGitHosts(...a), fakeSf: (...a) => fakeSf(...a), promoOrg: (...a) => promoOrg(...a) });
+// the 3.x tests, in three parts (6.3.1), sharing helpers3.js
+{
+  const shared = { fakeGitHosts: (...a) => fakeGitHosts(...a), fakeSf: (...a) => fakeSf(...a), promoOrg: (...a) => promoOrg(...a) };
+  for (const part of ['./smoke3a', './smoke3b', './smoke3c']) require(part)(ok, section, shared);
+}
+
+/* ------------------------------------------------------------ 5.8 */
+require('./smoke58')(ok, section);
+require('./smoke59')(ok, section);
+require('./smoke60')(ok, section);
+require('./smoke62')(ok, section);
+require('./smoke63')(ok, section);
+require('./smoke64')(ok, section);
 
 /* ------------------------------------------------------------ run */
 (async () => {
